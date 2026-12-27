@@ -37,8 +37,8 @@ export interface Save {
 
 export function newSave(now = Date.now()): Save {
   return {
-    version: SAVE_VERSION, erstellt: now, spielzeit: 0, level: 1, xp: 0, nodes: {}, skills: { feuerball: 1, klingenwirbel: 1, sog: 1, sonnensturz: 1 },
-    slots: ['feuerball', 'klingenwirbel', 'sog', 'sonnensturz'], mats: { splitter: 0, glutkern: 0, leerenstaub: 0, klingenstahl: 0, waechterherz: 0 },
+    version: SAVE_VERSION, erstellt: now, spielzeit: 0, level: 1, xp: 0, nodes: {}, skills: { feuerball: 1, klingenwirbel: 1 },
+    slots: ['feuerball', 'klingenwirbel', null, null], mats: { splitter: 0, glutkern: 0, leerenstaub: 0, klingenstahl: 0, waechterherz: 0 },
     weapons: { startklinge: 1 }, weapon: 'startklinge', gear: {}, keys: [], companions: {}, cleared: 0, next: 1,
     recipes: [], combos: {}, flags: [], stats: { kills: 0, tode: 0, mauern: 0, maxTreffer: 0 },
   }

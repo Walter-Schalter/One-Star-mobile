@@ -26,7 +26,7 @@ export function probeRoom(seed: number): { grid: Grid; spec: FloorSpec } {
     grid: g,
     spec: {
       floor: 1, hpScale: 1, dmgScale: 1, start: c(14, 12), exit: c(14, 5), objective: { kind: 'probe', need: 600, have: 0, text: 'Besiege die Horde', done: false },
-      seals: [], chests: [], leaders: [], boss: null, mix: [{ kind: 'huscher', w: 1 }], eliteChance: 0.25, fund: null, curse: null, alive: [22, 150],
+      seals: [], chests: [], leaders: [], boss: null, mix: [{ kind: 'huscher', w: 1 }], eliteChance: 0.25, guard: 0, fund: null, curse: null, alive: [22, 150],
     },
   }
 }
@@ -158,7 +158,7 @@ function tryFloor(floor: number, seed: number): { grid: Grid; spec: FloorSpec } 
       objective: { kind: def.kind, need: def.need, have: 0, text: def.text, done: false },
       seals: seals.map(m), chests: chests.map((c) => ({ x: c.x * CELL, z: c.z * CELL })),
       leaders: leaders.map((p, i) => ({ ...m(p), ...def.leaders![i] })),
-      boss: def.boss ?? null, mix: def.mix, eliteChance: def.elite, alive: def.alive, fund: m(fund[0]), curse: def.curse?.id ?? null,
+      boss: def.boss ?? null, mix: def.mix, eliteChance: def.elite, guard: def.guard ?? 0, alive: def.alive, fund: m(fund[0]), curse: def.curse?.id ?? null,
     },
   }
 }

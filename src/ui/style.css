@@ -391,3 +391,9 @@ kbd {
 /* Fähigkeits-Symbol im Kraftrahmen (icons.ts: skillIcon) */
 .skillicon { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; transform: skewX(-8deg); border: 2px solid var(--kraft); background: radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--kraft) 50%, #1a1026), #160f22 80%); box-shadow: 0 0 0 2px var(--kraft-rand), 0 0 10px color-mix(in srgb, var(--kraft) 50%, transparent); }
 .skillicon .ic { width: 80%; height: 80%; transform: skewX(8deg); }
+
+/* Spielstand-Dialog */
+.schirm.spielstand { background: radial-gradient(ellipse at center, rgba(16, 8, 28, .6), rgba(8, 4, 16, .9)); }
+.spielstand .knopf { width: 100%; }
+.schirm .fehler { color: #ff8a9a; font-weight: 700; text-align: center; }
+.schirm .fehler:empty { display: none; }

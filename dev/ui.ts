@@ -97,3 +97,50 @@ if (s === 'hud' || s === 'boss' || s === 'tipp') {
     <div style="width:100%;display:flex;gap:18px;padding-top:8px">${SKILL_IDS.map(i => skillIcon(i, 56)).join('')}${ICON_NAMES.slice(0, 9).map(n => icon(n, 20)).join('')}</div></div>`
   import('../src/ui/style.css')
 }
+
+// ───── Menüs: ?s=menu&stand=anfang|mitte|ende&tab=…  ·  ?s=dialog|vorspann|transfer|kaputt
+if (['menu', 'dialog', 'vorspann', 'transfer', 'kaputt'].includes(s)) {
+  const q = new URLSearchParams(location.search), stand = q.get('stand') ?? 'mitte'
+  if (s === 'transfer') scr.transfer({ onExport: nix, onImport: async () => 'Diese Datei ist kein Turmbrecher-Spielstand.', onNew: nix, onBack: () => log.push('back') })
+  else if (s === 'kaputt') scr.broken({ tooNew: false, onDownload: nix, onImport: async () => null, onNew: nix })
+  else if (s === 'dialog' || s === 'vorspann') import('../src/ui/dialog').then(({ Dialog }) => {
+    const d = new Dialog(root, t => log.push(t))
+    ;(window as any).dlg = d
+    // eigene Probezeilen, nichts aus der Geschichte
+    if (s === 'vorspann') d.text(['Erster Probeabsatz: So sieht ein Vorspann aus.', 'Zweiter Probeabsatz, etwas länger, damit man den Zeilenumbruch und den Abstand zwischen den Absätzen gut beurteilen kann.', 'Dritter.'], () => log.push('fertig'))
+    else d.play([
+      { wer: (q.get('wer') ?? 'runa') as any, t: 'Das ist eine Probezeile, lang genug, um in die zweite Zeile zu laufen und den Kasten ordentlich zu füllen. Passt alles?', wahl: [{ t: 'Ja, sieht gut aus.', a: [{ wer: 'du', t: 'Schön.' }] }, { t: 'Noch nicht ganz.', a: [] }] },
+      { wer: 'turm', t: 'Eine Erzählzeile ohne Porträt.' },
+    ], { onDone: () => log.push('fertig') })
+  })
+  else Promise.all([import('../src/ui/menu'), import('../src/meta/session'), import('../src/meta/save'), import('../src/data/tree'), import('../src/data/items')]).then(([{ Menu }, { Session }, { newSave }, { TREE }, { RECIPES }]) => {
+    const sv = newSave()
+    if (stand === 'anfang') { sv.skills = { feuerball: 1, klingenwirbel: 1 }; sv.slots = ['feuerball', 'klingenwirbel', null, null]; sv.level = 2 }
+    else {
+      const end = stand === 'ende'
+      sv.level = end ? 62 : 12
+      sv.cleared = end ? 13 : 5
+      sv.next = sv.cleared + 1
+      sv.skills = end ? Object.fromEntries(SKILL_IDS.map((i, n) => [i, 2 + (n % 5)])) : { feuerball: 3, klingenwirbel: 2, sog: 2, sonnensturz: 1, frostwoge: 1 }
+      const learn = end ? TREE.slice(0, 55).map(t => t.id) : ['fb1', 'fb2', 'fb5', 'sg1', 'kw1', 'kw2', 'kp4', 'px1']
+      for (const id of learn) sv.nodes[id] = true
+      sv.slots = ['feuerball', 'klingenwirbel', 'sog', 'sonnensturz']
+      sv.nodes[end ? 'kw3' : 'fb5'] = false
+      sv.keys = end ? ['schluessel_glut', 'schluessel_leere', 'schluessel_stahl'] : ['schluessel_glut']
+      sv.recipes = RECIPES.filter(r => r.ab <= sv.cleared).map(r => r.id)
+      sv.mats = { splitter: end ? 24000 : 160, glutkern: 22, leerenstaub: 9, klingenstahl: 30, waechterherz: end ? 210 : 6 }
+      sv.weapons = { startklinge: 1, sturmdolche: 2 }; sv.weapon = 'sturmdolche'
+      sv.gear = { glutmantel: true }
+      sv.companions = { runa: { points: end ? 14 : 4, nodes: { ru1: true, ru2: true }, aktiv: true }, ...(end ? { brumm: { points: 9, nodes: { br1: true, br2: true, br3: true }, aktiv: false } } : {}) }
+      sv.combos = { implosionsbrand: 41, klingensturm: 7, ...(end ? { zersplittern: 300, thermoschock: 12, mauerknall: 5 } : {}) }
+      sv.flags = ['fund_1', 'fund_2', 'fund_4']
+      sv.stats = { kills: end ? 1234567 : 3120, tode: 3, mauern: 214, maxTreffer: end ? 4.2e7 : 812 }
+      sv.spielzeit = end ? 21000 : 2400
+    }
+    const menu = new Menu(root, t => log.push(t))
+    const session = new Session(sv)
+    ;(window as any).menu = menu
+    ;(window as any).session = session
+    menu.open(session, { where: (q.get('wo') ?? 'lager') as any, tab: (q.get('tab') ?? 'baum') as any, onClose: () => log.push('close'), onChange: () => log.push('change'), onFloor: n => log.push('floor' + n), onTalk: c => log.push('talk ' + c) })
+  })
+}

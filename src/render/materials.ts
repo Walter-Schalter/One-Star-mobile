@@ -1,7 +1,7 @@
 // PBR-Materialien aus Code: je Farbe, Normalen und Rauheit als kachelbare DataTexture, einmal erzeugt.
 import * as THREE from 'three'
 
-export type MaterialKind = 'stein' | 'pflaster' | 'holz' | 'bronze' | 'ziegel' | 'moos'
+export type MaterialKind = 'stein' | 'pflaster' | 'holz' | 'bronze' | 'ziegel' | 'moos' | 'marmor'
 
 interface Texel { r: number; g: number; b: number; h: number; rough: number }
 export interface TextureSet { map: THREE.DataTexture; normalMap: THREE.DataTexture; roughnessMap: THREE.DataTexture }
@@ -223,9 +223,28 @@ function moss(): TextureSet {
   })
 }
 
-const GENERATORS: Record<MaterialKind, () => TextureSet> = { stein: stone, pflaster: paving, holz: wood, bronze, ziegel: roof, moos: moss }
+/** Polierte Steinplatten (Sternwarte): 4 x 4 Platten je Kachel, feine Adern und Fugen. */
+function marble(): TextureSet {
+  const f = noise()
+  return build(512, 2.5, (u, v, o) => {
+    const x = u * 4, y = v * 4, cx = x | 0, cy = y | 0, fx = x - cx, fy = y - cy
+    const edge = Math.min(fx, 1 - fx, fy, 1 - fy)
+    const big = s(f.big, u, v), mid = s(f.mid, u * 2, v * 2), fine = s(f.fine, u * 2, v * 2)
+    const tone = (((cx * 5 + cy * 11) % 7) / 7 - 0.5) * 0.09 + ((cx + cy) & 1) * 0.07
+    const g = 0.66 + tone + (big - 0.5) * 0.22 + (mid - 0.5) * 0.1 + (fine - 0.5) * 0.07
+    o.r = g * 0.98; o.g = g * 0.98; o.b = g * 1.03
+    const vein = (1 - smooth(0.004, 0.03, Math.abs(s(f.warp, u + (mid - 0.5) * 0.18 + cx * 0.21, v + cy * 0.37) - 0.5))) * smooth(0.45, 0.62, s(f.big, u + 0.3, v + 0.8))
+    tint(o, 0.9, 0.88, 1, vein * 0.35)
+    const joint = 1 - smooth(0.006, 0.014, edge)
+    tint(o, 0.28, 0.25, 0.36, joint * 0.9)
+    o.h = smooth(0.004, 0.03, edge) * 2 + (mid - 0.5) * 0.25
+    o.rough = mix(0.55 + (mid - 0.5) * 0.3 + (fine - 0.5) * 0.15, 0.95, joint)
+  })
+}
+
+const GENERATORS: Record<MaterialKind, () => TextureSet> = { stein: stone, pflaster: paving, holz: wood, bronze, ziegel: roof, moos: moss, marmor: marble }
 /** Meter je Kachel */
-export const TILE_METERS: Record<MaterialKind, number> = { stein: 2.2, pflaster: 8, holz: 1.6, bronze: 1.2, ziegel: 1, moos: 2 }
+export const TILE_METERS: Record<MaterialKind, number> = { stein: 2.2, pflaster: 8, holz: 1.6, bronze: 1.2, ziegel: 1, moos: 2, marmor: 8 }
 const cache = new Map<MaterialKind, TextureSet>()
 
 export function textureSet(kind: MaterialKind): TextureSet {
@@ -241,4 +260,22 @@ export function createMaterial(kind: MaterialKind, params: THREE.MeshStandardMat
     map: t.map, normalMap: t.normalMap, roughnessMap: t.roughnessMap,
     roughness: 1, metalness: kind === 'bronze' ? 0.55 : 0, vertexColors: true, ...params,
   })
+}
+
+let wear: THREE.DataTexture | null = null
+/** Gebrauchsspuren für den Shader: r = Risse, g = Flecken, b = Moos-Maske, a = Körnung. */
+export function wearTexture(): THREE.DataTexture {
+  if (wear) return wear
+  const f = noise(), n = 512, d = new Uint8Array(n * n * 4)
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = x / n, v = y / n, i = (y * n + x) * 4
+    const mid = s(f.mid, u * 2, v * 2), fine = s(f.fine, u * 2, v * 2)
+    const line = Math.abs(s(f.warp, u + (mid - 0.5) * 0.22, v + (s(f.mid, u * 2 + 0.4, v * 2) - 0.5) * 0.22) - 0.5)
+    const crack = (1 - smooth(0.002, 0.011, line)) * smooth(0.5, 0.62, s(f.big, u * 2 + 0.3, v * 2))
+    d[i] = crack * 255
+    d[i + 1] = smooth(0.55, 0.78, s(f.big, u * 2, v * 2 + 0.6) + (mid - 0.5) * 0.35) * 255
+    d[i + 2] = clamp(s(f.big, u * 3, v * 3) * 0.6 + mid * 0.4 + (fine - 0.5) * 0.35) * 255
+    d[i + 3] = fine * 255
+  }
+  return (wear = texture(d, n, false))
 }

@@ -47,8 +47,8 @@ export const FOUND_SKILLS: Record<number, SkillId> = { 1: 'sog', 2: 'sonnensturz
 const KRAFT_MAT = { elemente: 'glutkern', raum: 'leerenstaub', klinge: 'klingenstahl' } as const
 /** Kosten für den nächsten Rang. */
 export function rankCost(kraft: keyof typeof KRAFT_MAT, ult: boolean, rank: number): Cost {
-  const k = Math.pow(1.42, rank - 1)
+  const k = Math.pow(1.52, rank - 1)
   const c: Cost = { splitter: Math.round(16 * k), [KRAFT_MAT[kraft]]: Math.round(4 * k) }
-  if (ult || rank >= 4) c.waechterherz = Math.max(1, Math.round((ult ? 2 : 1) * Math.pow(1.42, rank - (ult ? 1 : 4))))
+  if (ult || rank >= 4) c.waechterherz = Math.max(1, Math.round((ult ? 2 : 1) * Math.pow(1.52, rank - (ult ? 1 : 4))))
   return c
 }

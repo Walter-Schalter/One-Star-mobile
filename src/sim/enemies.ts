@@ -92,7 +92,10 @@ function target(w: World, e: Enemy): { x: number; z: number; lure: 'held' | 'bil
 function strike(w: World, e: Enemy, reach: number): void {
   const h = w.hero
   if (w.d2(e.x, e.z, h.x, h.z) < (reach + 0.4) ** 2) w.damageHero(e.dmg, e.x, e.z)
-  for (const c of w.companions) if (c.down <= 0 && w.d2(e.x, e.z, c.x, c.z) < (reach + 0.6) ** 2) c.hp -= e.dmg * w.dmgMult * (c.id === 'brumm' ? 0.35 : 0.6)
+  for (const c of w.companions) if (c.down <= 0 && w.d2(e.x, e.z, c.x, c.z) < (reach + 0.6) ** 2) {
+    c.hp -= e.dmg * w.dmgMult * (c.id === 'brumm' ? (c.giant ? 0.1 : 0.35) : 0.6)
+    if (c.id === 'brumm' && w.mate('brumm', 'br2')) w.hurt(e, 3, 'stein', { fx: c.x, fz: c.z, knock: 6, pierce: true, by: 'brumm' })
+  }
 }
 
 function brain(w: World, e: Enemy, dt: number): void {

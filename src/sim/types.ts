@@ -217,6 +217,8 @@ export interface Companion {
   target: number
   phase: number
   moving: boolean
+  /** Riesengestalt (Brumm), Restzeit */
+  giant?: number
 }
 
 export interface Objective {
@@ -227,7 +229,7 @@ export interface Objective {
 }
 
 /** Bruchsiegel: wird durch Schaden zerstört */
-export interface Seal { id: number; x: number; z: number; hp: number; maxHp: number; flash: number; dead: boolean }
+export interface Seal { id: number; x: number; z: number; hp: number; maxHp: number; flash: number; dead: boolean; /** so viele Wächter schützen es noch */ guard: number; guardMax: number }
 export interface Chest { x: number; z: number; open: boolean }
 
 export type GameEvent =

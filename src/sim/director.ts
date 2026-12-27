@@ -13,6 +13,8 @@ export interface FloorSpec {
   chests: { x: number; z: number }[]
   /** Anführer der Jagd: Platz und Art */
   leaders: { x: number; z: number; kind: EnemyKind; elite: EliteAffix }[]
+  /** So viele Wächter müssen in der Nähe eines Siegels fallen, bis es verwundbar wird */
+  guard: number
   boss: EnemyKind | null
   /** Gegnermischung mit Gewicht */
   mix: { kind: EnemyKind; w: number }[]
@@ -49,13 +51,14 @@ export function updateDirector(w: World): void {
   const ramp = Math.min(1, d.t / 90)
   let want = s.alive[0] + (s.alive[1] - s.alive[0]) * ramp
   // Wer schnell tötet, bekommt sofort mehr
-  if (s.alive[1] > 0) want += Math.min(140, w.streak * 0.6)
+  if (s.alive[1] > 0) want += w.might > 3 ? Math.min(170, 20 * w.might) : Math.min(30, w.streak * 0.15)
   d.cd -= DT
+  // Siegel sind bewacht: Steht der Held davor, kommt der Nachschub von allen Seiten
   if (d.cd > 0 || alive >= want) return
   const lack = want - alive
   const n = Math.max(3, Math.min(34, Math.ceil(lack * 0.6)))
   spawnPack(w, n)
-  d.cd = lack > want * 0.5 ? 0.35 : 1.3
+  d.cd = w.might > 3 ? (lack > want * 0.4 ? 0.2 : 0.6) : lack > want * 0.5 ? 1.1 : 1.8
 }
 
 /** Eine Gruppe erscheint außerhalb des direkten Umfelds, aber auf erreichbarem Boden. */

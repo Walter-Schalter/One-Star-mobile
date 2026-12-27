@@ -5,7 +5,8 @@ import { CELL, DECO, FLOOR, PILLAR, VOID, WALL, type Grid } from '../sim/grid'
 import type { Element } from '../sim/types'
 import type { Quality } from './quality'
 import type { Grade } from './pipeline'
-import { createMaterial, textureSet, TILE_METERS, type MaterialKind } from './materials'
+import { createMaterial, textureSet, wearTexture, TILE_METERS, type MaterialKind } from './materials'
+import { buildLandscape, type LandStyle } from './landscape'
 
 export type ThemeId = 'abendgarten' | 'sternwarte' | 'nacht'
 
@@ -16,6 +17,12 @@ interface Theme {
   skyTop: number; skyHorizon: number; skyLow: number
   cloudLit: number; cloudShade: number; abyss: number
   fog: number; fogNear: number; fogFar: number
+  /** Boden: Farbton, Rauheit, Moos/Patina, Einlagen */
+  floor: number; floorRough: number; moss: number; inlay: number
+  /** Aufhelllicht vom Boden und Lichtbahnen */
+  bounce: number; shafts: number
+  stars: number
+  land: LandStyle
   grade: Grade
 }
 
@@ -25,27 +32,36 @@ const THEMES: Record<ThemeId, Theme> = {
     hemiSky: 0xaab0f4, hemiGround: 0x9a7058, hemiIntensity: 1.25,
     fill: 0x8a8cff, fillIntensity: 0.5,
     skyTop: 0x5a52a8, skyHorizon: 0xf0947c, skyLow: 0xb46c9e,
-    cloudLit: 0xffb8a8, cloudShade: 0x8a6aae, abyss: 0x4a3a78,
+    cloudLit: 0xffb8a8, cloudShade: 0x8a6aae, abyss: 0x6a4a88,
     fog: 0xb884b0, fogNear: 34, fogFar: 120,
+    floor: 0xd8d4c6, floorRough: 1, moss: 0x5c7032, inlay: 0xd8a870,
+    bounce: 0xc87850, shafts: 0xffb070, stars: 0,
+    land: { low: 0x59703a, mid: 0x8a8448, high: 0x8a6458, peak: 0xf0c8b8, water: 0xf0a088, sun: 0xffc890, shade: 0x54508c, haze: 0x8a5e96, lights: 0 },
     grade: { exposure: 1.0, shadows: 0x7c7e8c, highlights: 0x86817a, saturation: 1.06, contrast: 1.06, vignette: 0.24, bloom: 0.75, threshold: 1.05, ao: 0.8 },
   },
   sternwarte: {
-    sun: 0xc9b8ff, sunIntensity: 2.8, sunDir: [-0.5, 0.75, 0.42],
-    hemiSky: 0x6f86e8, hemiGround: 0x3a2e58, hemiIntensity: 1.1,
-    fill: 0x40c8e0, fillIntensity: 0.6,
+    sun: 0xffd2a0, sunIntensity: 2.6, sunDir: [-0.5, 0.72, 0.45],
+    hemiSky: 0x8c96f0, hemiGround: 0x54406e, hemiIntensity: 1.55,
+    fill: 0x50c0e8, fillIntensity: 0.55,
     skyTop: 0x141238, skyHorizon: 0x6a4ea8, skyLow: 0x2c2464,
-    cloudLit: 0x9a8ae0, cloudShade: 0x2e2660, abyss: 0x141034,
-    fog: 0x4a3a80, fogNear: 34, fogFar: 115,
-    grade: { exposure: 1.05, shadows: 0x747896, highlights: 0x808088, saturation: 1.05, contrast: 1.08, vignette: 0.28, bloom: 0.85, threshold: 1.0, ao: 0.75 },
+    cloudLit: 0xa89ae8, cloudShade: 0x3a3274, abyss: 0x241c54,
+    fog: 0x4a3a80, fogNear: 36, fogFar: 120,
+    floor: 0x9aa0cc, floorRough: 0.5, moss: 0x3a5a78, inlay: 0xe0b060,
+    bounce: 0x6a50c0, shafts: 0x9a88ff, stars: 0.8,
+    land: { low: 0x2c3c70, mid: 0x46508c, high: 0x5a4a80, peak: 0xc8c0f0, water: 0x8ab0f0, sun: 0xc8b0e8, shade: 0x343078, haze: 0x2e2464, lights: 0.5 },
+    grade: { exposure: 1.05, shadows: 0x7a7c92, highlights: 0x84807c, saturation: 1.04, contrast: 1.06, vignette: 0.24, bloom: 0.8, threshold: 1.05, ao: 0.7 },
   },
   nacht: {
-    sun: 0x8aa8ff, sunIntensity: 1.8, sunDir: [-0.45, 0.8, 0.4],
-    hemiSky: 0x4a5ab0, hemiGround: 0x281e3a, hemiIntensity: 1.0,
-    fill: 0xff8a50, fillIntensity: 0.3,
-    skyTop: 0x080a20, skyHorizon: 0x2a2a60, skyLow: 0x141634,
-    cloudLit: 0x4a58a0, cloudShade: 0x14163a, abyss: 0x080a1e,
-    fog: 0x1e2450, fogNear: 34, fogFar: 105,
-    grade: { exposure: 1.1, shadows: 0x747a94, highlights: 0x85807c, saturation: 0.98, contrast: 1.08, vignette: 0.32, bloom: 0.95, threshold: 0.95, ao: 0.7 },
+    sun: 0xa8c0ff, sunIntensity: 2.3, sunDir: [-0.45, 0.76, 0.46],
+    hemiSky: 0x6478d8, hemiGround: 0x3c2c58, hemiIntensity: 1.5,
+    fill: 0xff9a58, fillIntensity: 0.45,
+    skyTop: 0x060818, skyHorizon: 0x26285c, skyLow: 0x10142e,
+    cloudLit: 0x5464b0, cloudShade: 0x1a1e48, abyss: 0x0e1230,
+    fog: 0x1e2450, fogNear: 36, fogFar: 110,
+    floor: 0x9ca8d8, floorRough: 0.75, moss: 0x2c5c58, inlay: 0xc8a870,
+    bounce: 0x30508a, shafts: 0x6080ff, stars: 1,
+    land: { low: 0x182448, mid: 0x223058, high: 0x2c2c50, peak: 0x8a9ad0, water: 0x5a78c0, sun: 0x8098e0, shade: 0x1c2050, haze: 0x0e1230, lights: 1.2 },
+    grade: { exposure: 1.08, shadows: 0x767c96, highlights: 0x86827c, saturation: 1.02, contrast: 1.08, vignette: 0.28, bloom: 0.95, threshold: 1.0, ao: 0.65 },
   },
 }
 
@@ -71,6 +87,7 @@ function rng(seed: number): () => number {
 }
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color()
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0)
+const _sphere = new THREE.Sphere(), _frustum = new THREE.Frustum()
 
 function mat(x: number, y: number, z: number, ry = 0, sx = 1, sy = sx, sz = sx, rx = 0, rz = 0): THREE.Matrix4 {
   return new THREE.Matrix4().compose(_v.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz, 'YXZ')), _s.set(sx, sy, sz))
@@ -277,8 +294,9 @@ function armRoof(): THREE.BufferGeometry {
       // Stirnseiten
       for (const x of [0, 1]) slab.push([[x, y0, side * z0], [x, y1, side * z1], [x, y1 - 0.08, side * z1], [x, y0 - 0.08, side * z0]])
       run += len
-      for (const x of [0.125, 0.375, 0.625, 0.875]) {
-        b.add(limb([new THREE.Vector3(x, y0 + 0.025, side * z0), new THREE.Vector3(x, y1 + 0.025, side * z1)], 0.055, 0.055, 4, 1), TILE)
+      if (i !== 1) for (const x of [0.125, 0.375, 0.625, 0.875]) {
+        const [z2, y2] = ROOF[i === 0 ? 2 : i + 1]
+        b.add(limb([new THREE.Vector3(x, y0 + 0.025, side * z0), new THREE.Vector3(x, y2 + 0.025, side * z2)], 0.055, 0.055, 3, 1), TILE)
       }
     }
     const [ze, ye] = ROOF[ROOF.length - 1]
@@ -288,7 +306,7 @@ function armRoof(): THREE.BufferGeometry {
     const g = faces(slab.map((p) => p.map((q) => [q[0] - 0.5, q[1] - 2.2, q[2], q[3] ?? 0, q[4] ?? 0])))
     b.add(g, SLAB, mat(0.5, 2.2, 0))
     // Traufziegel als helle Punkte
-    for (const x of [0.125, 0.375, 0.625, 0.875]) b.add(new THREE.CylinderGeometry(0.064, 0.064, 0.05, 6), STONE_LIGHT, mat(x, ye + 0.01, side * (ze + 0.01), 0, 1, 1, 1, Math.PI / 2))
+    for (const x of [0.125, 0.375, 0.625, 0.875]) b.add(new THREE.CylinderGeometry(0.064, 0.064, 0.05, 5, 1), STONE_LIGHT, mat(x, ye + 0.01, side * (ze + 0.01), 0, 1, 1, 1, Math.PI / 2))
   }
   b.add(new THREE.CylinderGeometry(0.11, 0.11, 1, 8), TILE_RIDGE, mat(0.5, 2.78, 0, 0, 1, 1, 1, 0, Math.PI / 2))
   b.box(0, 1, 2.66, 2.76, -0.1, 0.1, TILE_RIDGE, 0.02)
@@ -463,11 +481,11 @@ function blossomClump(r: () => number): THREE.BufferGeometry {
   const b = new Builder()
   const petal = faces([[[0, 0, -0.085], [0.07, 0.015, -0.01], [0.03, 0, 0.075], [-0.03, 0, 0.075], [-0.07, 0.015, -0.01]]], false)
   const tones = [0xffc4d8, 0xffdbe6, 0xf59cbc, 0xffe9ee, 0xfbb4cc]
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 46; i++) {
     const a = r() * Math.PI * 2, z = r() * 2 - 1, rad = 0.22 + Math.sqrt(r()) * 0.26
     const s = Math.sqrt(1 - z * z)
     const y = z * rad * 0.72
-    b.add(petal, y < -0.1 ? 0xd87aa4 : tones[(r() * tones.length) | 0], mat(Math.cos(a) * s * rad, y, Math.sin(a) * s * rad, r() * 6.3, 0.8 + r() * 0.7, 1, 1, (r() - 0.3) * 1.4, (r() - 0.5) * 1.4), 0.45 + r() * 0.3)
+    b.add(petal, y < -0.1 ? 0xd87aa4 : tones[(r() * tones.length) | 0], mat(Math.cos(a) * s * rad, y, Math.sin(a) * s * rad, r() * 6.3, 1.25 + r() * 0.85, 1, 1.25 + r() * 0.6, (r() - 0.3) * 1.4, (r() - 0.5) * 1.4), 0.45 + r() * 0.3)
   }
   // Normalen nach außen/oben biegen: weiche Beleuchtung der ganzen Krone
   const g = b.done(), p = g.getAttribute('position'), n = g.getAttribute('normal')
@@ -508,7 +526,11 @@ function edgeStone(r: () => number): THREE.BufferGeometry {
   let y = -0.58
   for (let row = 0; row < 12; row++) {
     const h = 0.55 + row * 0.09, cut = row % 2 ? 0 : 0.45
-    for (const [z0, z1] of [[-1, cut], [cut, 1]]) b.box(0.3, 1.0 + (r() - 0.5) * 0.07 + (row > 8 ? 0.25 : 0), y - h + 0.03, y, z0 + 0.015, z1 - 0.015, tones[Math.min(5, row >> 1)], 0.06)
+    for (const [z0, z1] of [[-1, cut], [cut, 1]]) {
+      const x1 = 1.0 + (r() - 0.5) * 0.07 + (row > 8 ? 0.25 : 0)
+      if (row < 2) b.box(0.3, x1, y - h + 0.03, y, z0 + 0.015, z1 - 0.015, tones[row >> 1], 0.06)
+      else b.add(new THREE.BoxGeometry(x1 - 0.3, h - 0.03, z1 - z0 - 0.03), tones[Math.min(5, row >> 1)], mat((0.3 + x1) / 2, y - h / 2, (z0 + z1) / 2))
+    }
     y -= h
   }
   b.box(0.5, 1.22, -3.5, -3.2, -1, 1, STONE_DARK, 0.06)
@@ -566,6 +588,258 @@ function grassTuft(r: () => number): THREE.BufferGeometry {
   }
   return b.done()
 }
+
+// ---------------------------------------------------------------- Bausatz Sternwarte
+const NAVY = 0x6c6ea8, NAVY_LIGHT = 0x9294cc, NAVY_DARK = 0x4a467c, NAVY_MORTAR = 0x2a2648
+const BRASS = 0xe0ac58, BRASS_DARK = 0x8a6434, LEAD = 0x2e2640
+
+const ring = (rad: number, t: number, seg = 16) => new THREE.TorusGeometry(rad, t, 4, seg)
+const cyl = (r0: number, r1: number, h: number, seg = 8) => new THREE.CylinderGeometry(r0, r1, h, seg)
+const gem = (rx: number, ry: number) => new THREE.OctahedronGeometry(1, 0).scale(rx, ry, rx)
+
+function armObs(variant: 'glatt' | 'fenster' | 'bruch', r: () => number): { stone: THREE.BufferGeometry; brass: THREE.BufferGeometry; glass: THREE.BufferGeometry | null } {
+  const b = new Builder(), m = new Builder(), g = new Builder()
+  b.box(0, 1, 0, 0.3, -0.82, 0.82, NAVY_DARK, 0.06)
+  const window_ = variant === 'fenster'
+  if (window_) {
+    b.box(0.74, 1, 0.3, 1.94, -0.68, 0.68, NAVY, 0.04)
+    b.box(0, 0.74, 0.3, 0.6, -0.68, 0.68, NAVY, 0.04)
+    b.box(0, 0.76, 0.6, 1.94, -0.3, 0.3, NAVY_MORTAR, 0)
+    // Spitzbogen aus zwei Keilsteinen
+    for (const s of [-1, 1]) b.add(faces([
+      [[0.76, 1.94, s * 0.68], [0, 1.94, s * 0.68], [0.3, 1.8, s * 0.68], [0.76, 1.3, s * 0.68]],
+      [[0.3, 1.8, s * 0.68], [0.76, 1.3, s * 0.68], [0.76, 1.3, s * 0.3], [0.3, 1.8, s * 0.3]],
+    ], false), NAVY_LIGHT)
+  } else {
+    b.box(0, 1, 0.3, 1.94, -0.6, 0.6, NAVY_MORTAR, 0)
+    const cut = variant === 'bruch' ? 0.42 : 0.5 + (r() - 0.5) * 0.06
+    for (const [y0, y1] of [[0.3, 1.12], [1.12, 1.94]]) for (const [x0, x1] of y0 < 1 ? [[0, 1]] : [[0, cut], [cut, 1]]) {
+      if (variant === 'bruch' && y0 > 1 && x0 === 0) continue
+      b.box(x0 + 0.008, x1 - 0.008, y0 + 0.012, y1 - 0.01, -0.68, 0.68, r() < 0.4 ? NAVY_LIGHT : NAVY, 0.035)
+    }
+    if (variant === 'bruch') for (let i = 0; i < 4; i++) b.add(rock(r, 0.13 + r() * 0.08), NAVY_DARK, mat(0.1 + r() * 0.25, 1.3 + r() * 0.3, (i % 2 ? 1 : -1) * 0.62, r() * 6))
+  }
+  // Gesims und flache Deckplatte
+  b.box(0, 1, 1.94, 2.1, -0.8, 0.8, NAVY_LIGHT, 0.04)
+  b.box(0, 1, 2.1, 2.22, -0.66, 0.66, NAVY_DARK, 0.03)
+  // Messingbänder
+  for (const s of [-1, 1]) {
+    m.add(new THREE.BoxGeometry(1, 0.1, 0.05), BRASS, mat(0.5, 1.86, s * 0.7))
+    m.add(new THREE.BoxGeometry(1, 0.05, 0.05), BRASS_DARK, mat(0.5, 0.4, s * 0.7))
+    m.add(new THREE.BoxGeometry(1, 0.05, 0.09), BRASS, mat(0.5, 2.235, s * 0.58))
+    if (!window_) m.add(gem(0.07, 0.11), BRASS, mat(0.5, 1.86, s * 0.74))
+  }
+  m.add(new THREE.BoxGeometry(1, 0.03, 0.04), BRASS_DARK, mat(0.5, 2.23, 0))
+  if (window_) {
+    for (const s of [-1, 1]) {
+      const z = s * 0.42
+      // Buntglas in Feldern
+      const panes = [0x58c8ff, 0xb078ff, 0xffc060, 0x7a8cff]
+      for (let ix = 0; ix < 3; ix++) for (let iy = 0; iy < 4; iy++) {
+        const x0 = ix * 0.25, y0 = 0.6 + iy * 0.3
+        g.add(new THREE.BoxGeometry(0.235, 0.285, 0.03), panes[(ix + iy * 2 + (r() * 2 | 0)) % 4], mat(x0 + 0.125, y0 + 0.15, z))
+      }
+      for (const x of [0.25, 0.5]) m.add(new THREE.BoxGeometry(0.035, 1.25, 0.05), LEAD, mat(x, 1.2, z + s * 0.03))
+      for (const y of [0.9, 1.2, 1.5]) m.add(new THREE.BoxGeometry(0.75, 0.03, 0.05), LEAD, mat(0.37, y, z + s * 0.03))
+      m.add(new THREE.BoxGeometry(0.82, 0.07, 0.14), BRASS, mat(0.4, 0.61, s * 0.66))
+      m.add(limb([V(0, 1.78, s * 0.7), V(0.36, 1.68, s * 0.7), V(0.74, 1.28, s * 0.7), V(0.74, 0.62, s * 0.7)], 0.035, 0.035, 4, 6), BRASS)
+    }
+  }
+  return { stone: b.done(), brass: m.done(), glass: window_ ? g.done() : (g.add(new THREE.BoxGeometry(0.01, 0.01, 0.01), 0).done(), null) }
+}
+
+function postObs(): { stone: THREE.BufferGeometry; brass: THREE.BufferGeometry } {
+  const b = new Builder(), m = new Builder()
+  b.add(cyl(0.98, 1.04, 0.34), NAVY_DARK, mat(0, 0.17, 0, Math.PI / 8))
+  b.add(cyl(0.8, 0.86, 1.76), NAVY, mat(0, 1.22, 0, Math.PI / 8))
+  b.add(cyl(1.0, 0.86, 0.22), NAVY_LIGHT, mat(0, 2.2, 0, Math.PI / 8))
+  b.add(cyl(0.72, 0.76, 0.16), NAVY_DARK, mat(0, 2.38, 0, Math.PI / 8))
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2
+    m.add(new THREE.BoxGeometry(0.13, 1.6, 0.06), BRASS_DARK, mat(Math.sin(a) * 0.81, 1.22, Math.cos(a) * 0.81, a))
+    m.add(gem(0.12, 0.2), BRASS, mat(Math.sin(a) * 0.85, 1.55, Math.cos(a) * 0.85, a))
+  }
+  m.add(ring(0.82, 0.05), BRASS, mat(0, 0.42, 0, 0, 1, 1, 1, Math.PI / 2))
+  m.add(ring(0.94, 0.045), BRASS, mat(0, 2.31, 0, 0, 1, 1, 1, Math.PI / 2))
+  // Messingkuppel mit Rippen und Spitze
+  m.add(new THREE.SphereGeometry(0.64, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0xc8904a, mat(0, 2.44, 0, 0, 1, 0.92, 1))
+  for (let i = 0; i < 4; i++) m.add(new THREE.TorusGeometry(0.65, 0.03, 3, 10, Math.PI), BRASS, mat(0, 2.44, 0, (i * Math.PI) / 4, 1, 0.92, 1))
+  m.add(cyl(0.03, 0.08, 0.5, 6), BRASS, mat(0, 3.22, 0))
+  m.add(gem(0.11, 0.17), 0xffe0a0, mat(0, 3.55, 0))
+  return { stone: b.done(), brass: m.done() }
+}
+
+/** Säule als Kristallfassung */
+function pillarObs(): { stone: THREE.BufferGeometry; brass: THREE.BufferGeometry; crystal: THREE.BufferGeometry } {
+  const b = new Builder(), m = new Builder(), k = new Builder()
+  b.add(cyl(0.9, 0.98, 0.26), NAVY_DARK, mat(0, 0.13, 0, Math.PI / 8))
+  b.add(cyl(0.56, 0.72, 0.6), NAVY, mat(0, 0.56, 0, Math.PI / 8))
+  b.add(cyl(0.68, 0.56, 0.16), NAVY_LIGHT, mat(0, 0.94, 0, Math.PI / 8))
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4, x = Math.cos(a), z = Math.sin(a)
+    m.add(limb([V(x * 0.42, 0.95, z * 0.42), V(x * 0.82, 1.7, z * 0.82), V(x * 0.7, 2.55, z * 0.7), V(x * 0.34, 3.05, z * 0.34)], 0.085, 0.035, 5, 8), BRASS)
+    m.add(gem(0.09, 0.14), BRASS, mat(x * 0.8, 1.72, z * 0.8))
+  }
+  for (const [y, rad] of [[1.05, 0.62], [3.05, 0.36]] as const) m.add(ring(rad, 0.055), BRASS, mat(0, y, 0, 0, 1, 1, 1, Math.PI / 2))
+  m.add(gem(0.12, 0.3), BRASS, mat(0, 3.4, 0))
+  k.add(gem(0.46, 0.95), 0x9ad8ff, mat(0, 2.02, 0, 0.3))
+  for (let i = 0; i < 3; i++) k.add(gem(0.14, 0.34), 0xc89aff, mat(Math.cos(i * 2.1) * 0.36, 1.35, Math.sin(i * 2.1) * 0.36, i, 1, 1, 1, Math.sin(i * 2.1) * 0.45, -Math.cos(i * 2.1) * 0.45))
+  return { stone: b.done(), brass: m.done(), crystal: k.done() }
+}
+
+function pedestal(b: Builder, h: number): void {
+  b.add(cyl(0.62, 0.7, 0.18), NAVY_DARK, mat(0, 0.09, 0, Math.PI / 8))
+  b.add(cyl(0.3, 0.4, h - 0.3), NAVY, mat(0, 0.18 + (h - 0.3) / 2, 0, Math.PI / 8))
+  b.add(cyl(0.46, 0.34, 0.12), NAVY_LIGHT, mat(0, h - 0.06, 0, Math.PI / 8))
+}
+/** Armillarsphäre; die Ringe drehen sich im Shader (sway = Ringnummer) */
+function armillary(): { stone: THREE.BufferGeometry; rings: THREE.BufferGeometry; orb: THREE.BufferGeometry } {
+  const b = new Builder(), m = new Builder(), o = new Builder()
+  pedestal(b, 0.9)
+  m.add(cyl(0.05, 0.14, 0.4, 6), BRASS_DARK, mat(0, 1.05, 0))
+  m.add(ring(0.86, 0.04, 28), BRASS, mat(0, 1.95, 0), 1)
+  m.add(ring(0.72, 0.035, 24), 0xc89050, mat(0, 1.95, 0, 0, 1, 1, 1, 1.0), 2)
+  m.add(ring(0.56, 0.035, 20), 0xffd088, mat(0, 1.95, 0, Math.PI / 2, 1, 1, 1, 0.5), 3)
+  o.add(new THREE.IcosahedronGeometry(0.2, 1), 0xffd890, mat(0, 1.95, 0))
+  return { stone: b.done(), rings: m.done(), orb: o.done() }
+}
+function telescope(): { stone: THREE.BufferGeometry; brass: THREE.BufferGeometry; lens: THREE.BufferGeometry } {
+  const b = new Builder(), m = new Builder(), o = new Builder()
+  b.add(cyl(0.7, 0.76, 0.14), NAVY_DARK, mat(0, 0.07, 0, Math.PI / 8))
+  for (let i = 0; i < 3; i++) m.add(limb([V(Math.cos(i * 2.09 + 0.6) * 0.62, 0.12, Math.sin(i * 2.09 + 0.6) * 0.62), V(0, 1.3, 0)], 0.05, 0.07, 5, 2), BRASS_DARK)
+  const tilt = 1.05, part = (r0: number, r1: number, len: number, at: number, col: number) =>
+    m.add(cyl(r1, r0, len, 10), col, mat(0, 1.45 + Math.cos(tilt) * at, -Math.sin(tilt) * at, 0, 1, 1, 1, -tilt))
+  part(0.16, 0.2, 1.0, 0.1, 0xc8904a)
+  part(0.23, 0.26, 0.6, 0.85, BRASS)
+  part(0.29, 0.29, 0.1, 1.18, BRASS_DARK)
+  part(0.09, 0.09, 0.35, -0.55, LEAD)
+  for (const at of [-0.3, 0.55]) part(0.24, 0.24, 0.07, at, BRASS_DARK)
+  m.add(new THREE.SphereGeometry(0.13, 8, 6), BRASS, mat(0, 1.36, 0))
+  o.add(cyl(0.24, 0.24, 0.03, 12), 0x90e0ff, mat(0, 1.45 + Math.cos(tilt) * 1.25, -Math.sin(tilt) * 1.25, 0, 1, 1, 1, -tilt))
+  return { stone: b.done(), brass: m.done(), lens: o.done() }
+}
+function globe(r: () => number): { stone: THREE.BufferGeometry; brass: THREE.BufferGeometry; ball: THREE.BufferGeometry } {
+  const b = new Builder(), m = new Builder()
+  pedestal(b, 0.7)
+  m.add(cyl(0.05, 0.16, 0.3, 6), BRASS_DARK, mat(0, 0.82, 0))
+  m.add(new THREE.TorusGeometry(0.66, 0.045, 4, 20, Math.PI * 1.5), BRASS, mat(0, 1.55, 0, 0, 1, 1, 1, 0, -Math.PI * 0.9))
+  m.add(ring(0.7, 0.03, 28), BRASS_DARK, mat(0, 1.55, 0, 0, 1, 1, 1, Math.PI / 2))
+  const sphere = new THREE.IcosahedronGeometry(0.56, 3)
+  const ball = new Builder().add(sphere, 0xffffff, mat(0, 1.55, 0)).done()
+  const p = ball.getAttribute('position'), c = ball.getAttribute('color'), a = r() * 9
+  for (let i = 0; i < p.count; i += 3) {
+    const x = p.getX(i), y = p.getY(i) - 1.55, z = p.getZ(i)
+    const land = Math.sin(x * 7 + a) * Math.sin(y * 8 + 1) * Math.sin(z * 6 + a) + Math.sin(x * 13 + z * 11) * 0.12 > 0.08
+    _c.set(land ? 0xc8a460 : 0x34508c)
+    for (let k = 0; k < 3; k++) c.setXYZ(i + k, _c.r, _c.g, _c.b)
+  }
+  return { stone: b.done(), brass: m.done(), ball }
+}
+function candelabra(): { brass: THREE.BufferGeometry; wax: THREE.BufferGeometry; flame: THREE.BufferGeometry } {
+  const m = new Builder(), w = new Builder(), f = new Builder()
+  m.add(cyl(0.26, 0.44, 0.16), BRASS_DARK, mat(0, 0.08, 0))
+  m.add(cyl(0.06, 0.1, 1.7, 6), BRASS, mat(0, 1.0, 0))
+  for (const y of [0.45, 1.25]) m.add(new THREE.SphereGeometry(0.11, 8, 6), BRASS, mat(0, y, 0))
+  const spots: [number, number, number][] = [[0, 1.95, 0]]
+  for (let i = 0; i < 4; i++) {
+    const x = Math.cos((i * Math.PI) / 2 + 0.5), z = Math.sin((i * Math.PI) / 2 + 0.5)
+    m.add(limb([V(0, 1.3, 0), V(x * 0.32, 1.28, z * 0.32), V(x * 0.52, 1.6, z * 0.52)], 0.04, 0.035, 4, 4), BRASS)
+    spots.push([x * 0.52, 1.6, z * 0.52])
+  }
+  for (const [x, y, z] of spots) {
+    m.add(cyl(0.11, 0.06, 0.08, 8), BRASS, mat(x, y, z))
+    w.add(cyl(0.055, 0.055, 0.22, 6), 0xf0e4c8, mat(x, y + 0.15, z))
+    f.add(gem(0.05, 0.12), 0xffffff, mat(x, y + 0.38, z))
+  }
+  return { brass: m.done(), wax: w.done(), flame: f.done() }
+}
+/** schwebende Kristalle; sway = Schwebehöhe */
+function floaters(r: () => number): { stone: THREE.BufferGeometry; crystal: THREE.BufferGeometry } {
+  const b = new Builder(), k = new Builder()
+  b.add(cyl(0.72, 0.8, 0.16), NAVY_DARK, mat(0, 0.08, 0, Math.PI / 8))
+  b.add(cyl(0.5, 0.56, 0.1), NAVY_LIGHT, mat(0, 0.2, 0, Math.PI / 8))
+  k.add(gem(0.26, 0.55), 0xc8a0ff, mat(0, 1.45, 0), 1)
+  for (let i = 0; i < 4; i++) k.add(gem(0.1 + r() * 0.06, 0.22 + r() * 0.12), [0x90e0ff, 0xc8a0ff][i % 2], mat(Math.cos(i * 1.6) * 0.55, 0.75 + r() * 0.9, Math.sin(i * 1.6) * 0.55, r() * 3, 1, 1, 1, r() - 0.5, r() - 0.5), 0.6 + r())
+  return { stone: b.done(), crystal: k.done() }
+}
+/** flaches Wasserbecken mit Rand (nur auf DECO-Zellen) */
+function basin(r: () => number, obs: boolean): { stone: THREE.BufferGeometry; water: THREE.BufferGeometry; extra: THREE.BufferGeometry } {
+  const b = new Builder(), e = new Builder()
+  const n = obs ? 8 : 11
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.5) / n) * Math.PI * 2
+    b.add(chamferBox((5.4 / n) * 1.02, obs ? 0.34 : 0.28 + r() * 0.08, 0.24, 0.05), obs ? (i % 2 ? NAVY_LIGHT : NAVY) : (i % 2 ? STONE : STONE_DARK), mat(Math.cos(a) * 0.84, 0.15, Math.sin(a) * 0.84, -a + Math.PI / 2))
+  }
+  const water = new THREE.CircleGeometry(0.82, 24).rotateX(-Math.PI / 2).translate(0, 0.22, 0)
+  if (obs) {
+    e.add(ring(0.96, 0.035, 32), BRASS, mat(0, 0.31, 0, 0, 1, 1, 1, Math.PI / 2))
+    e.add(gem(0.09, 0.3), BRASS, mat(0, 0.45, 0))
+  } else {
+    for (let i = 0; i < 5; i++) {
+      const a = r() * 6.3, d = 0.15 + r() * 0.45, x = Math.cos(a) * d, z = Math.sin(a) * d
+      e.add(new THREE.CircleGeometry(0.11 + r() * 0.07, 9, 0.5, 5.6).rotateX(-Math.PI / 2), i % 2 ? 0x5c8a48 : 0x487a50, mat(x, 0.232 + i * 0.001, z, r() * 6))
+      if (i < 2) for (let k = 0; k < 6; k++) e.add(gem(0.035, 0.11), 0xffb8d0, mat(x + Math.cos(k) * 0.05, 0.29, z + Math.sin(k) * 0.05, 0, 1, 1, 1, Math.sin(k) * 0.8, -Math.cos(k) * 0.8))
+    }
+  }
+  return { stone: b.done(), water, extra: e.done() }
+}
+/** kleine Kristallsplitter am Mauerfuß (statt Gras) */
+function shards(r: () => number): THREE.BufferGeometry {
+  const b = new Builder()
+  for (let i = 0; i < 4; i++) {
+    const h = 0.09 + r() * 0.17
+    b.add(gem(0.035 + r() * 0.025, h), [0x8ac8ff, 0xb894ff, 0x9ae8e0][i % 3], mat((r() - 0.5) * 0.3, h * 0.6, (r() - 0.5) * 0.3, r() * 3, 1, 1, 1, (r() - 0.5) * 0.9, (r() - 0.5) * 0.9))
+  }
+  return b.done()
+}
+/** Leuchtblume (Nacht) */
+function glowFlower(): THREE.BufferGeometry {
+  const b = new Builder()
+  for (let i = 0; i < 3; i++) {
+    const x = (i - 1) * 0.11, z = i === 1 ? 0.09 : -0.04, h = 0.2 + i * 0.05
+    b.add(new THREE.BoxGeometry(0.012, h, 0.012), 0x2a5a48, mat(x, h / 2, z), h * 0.5)
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2
+      b.add(leafShape(0.028, 0.075), 0xffffff, mat(x, h, z, -a, 1, 1, 1, -0.45), h * 0.6)
+    }
+  }
+  return b.done()
+}
+
+const WATER_VERT = /* glsl */ `
+varying vec3 vW;
+void main() { vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`
+const WATER_FRAG = /* glsl */ `
+uniform float uTime;
+uniform vec3 uDeep, uSky, uSun, uSunDir;
+varying vec3 vW;
+void main() {
+  vec2 p = vW.xz;
+  vec3 n = normalize(vec3(
+    sin(p.x * 7.0 + uTime * 1.6 + sin(p.y * 3.0)) * 0.07 + sin((p.x + p.y) * 13.0 - uTime * 2.3) * 0.04, 1.0,
+    cos(p.y * 8.0 - uTime * 1.3 + sin(p.x * 4.0)) * 0.07 + sin((p.x - p.y) * 11.0 + uTime * 1.9) * 0.04));
+  vec3 v = normalize(cameraPosition - vW);
+  float fr = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+  vec3 refl = reflect(-v, n);
+  vec3 sky = uSky * (0.75 + 0.6 * smoothstep(-0.25, 0.3, sin(refl.x * 9.0 + refl.z * 6.0 + uTime * 0.4)));
+  vec3 c = mix(uDeep, sky, clamp(0.3 + fr * 2.2, 0.0, 1.0));
+  c += uSun * pow(max(dot(refl, normalize(uSunDir + vec3(0.0, 0.2, -1.2))), 0.0), 60.0) * 1.6;
+  gl_FragColor = vec4(c, 1.0);
+}`
+const BEAM_VERT = /* glsl */ `
+varying vec2 vUv;
+varying float vSeed;
+void main() { vUv = uv; vSeed = instanceMatrix[3].x + instanceMatrix[3].z; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`
+const BEAM_FRAG = /* glsl */ `
+uniform vec3 uColor;
+uniform float uTime;
+varying vec2 vUv;
+varying float vSeed;
+void main() {
+  float a = smoothstep(0.0, 0.5, vUv.x) * smoothstep(1.0, 0.5, vUv.x) * smoothstep(0.0, 0.45, vUv.y) * smoothstep(1.0, 0.6, vUv.y);
+  a *= 0.65 + 0.35 * sin(vUv.x * 17.0 + vSeed + uTime * 0.35);
+  gl_FragColor = vec4(uColor * a * 0.16, 1.0);
+}`
 
 // ---------------------------------------------------------------- Texturen für Flecken und Leuchten
 function glowTexture(): THREE.DataTexture {
@@ -639,11 +913,17 @@ function scorchTexture(): THREE.DataTexture {
 
 // ---------------------------------------------------------------- Instanz-Sammler
 interface Ref { batch: Batch; index: number }
+/** Eine Sammlung gleicher Teile. Gezeichnet wird nur, was im Sichtfeld (mit Rand) liegt. */
 class Batch {
   mesh!: THREE.InstancedMesh
   readonly matrices: THREE.Matrix4[] = []
   private colors: number[] = []
   private hidden = new Set<number>()
+  private rgb = new Float32Array(0)
+  private bounds = new Float32Array(0)
+  /** Anteil der Instanzen bei weniger Details */
+  detail = 1
+  dirty = false
   constructor(readonly geo: THREE.BufferGeometry, readonly material: THREE.Material, readonly cast = true, readonly receive = true) {}
   add(m: THREE.Matrix4, color = 0xffffff, visible = true): Ref {
     const index = this.matrices.length
@@ -652,18 +932,46 @@ class Batch {
     return { batch: this, index }
   }
   create(parent: THREE.Object3D): void {
-    if (!this.matrices.length) { this.geo.dispose(); return }
-    const m = new THREE.InstancedMesh(this.geo, this.material, this.matrices.length)
-    this.matrices.forEach((mx, i) => { m.setMatrixAt(i, this.hidden.has(i) ? ZERO : mx); m.setColorAt(i, _c.set(this.colors[i])) })
+    const n = this.matrices.length
+    if (!n) { this.geo.dispose(); return }
+    const m = new THREE.InstancedMesh(this.geo, this.material, n)
+    this.geo.computeBoundingSphere()
+    const s = this.geo.boundingSphere!
+    this.rgb = new Float32Array(n * 3); this.bounds = new Float32Array(n * 4)
+    this.matrices.forEach((mx, i) => {
+      _c.set(this.colors[i]).toArray(this.rgb, i * 3)
+      _v.copy(s.center).applyMatrix4(mx)
+      this.bounds.set([_v.x, _v.y, _v.z, s.radius * mx.getMaxScaleOnAxis()], i * 4)
+    })
+    m.setColorAt(0, _c.set(0xffffff))
+    m.count = 0
     m.castShadow = this.cast; m.receiveShadow = this.receive
     m.frustumCulled = false
     this.mesh = m
     parent.add(m)
   }
   show(index: number, on: boolean): void {
+    if (on) this.hidden.delete(index)
+    else this.hidden.add(index)
+    this.dirty = true
+  }
+  cull(frustum: THREE.Frustum, margin: number): void {
     if (!this.mesh) return
-    this.mesh.setMatrixAt(index, on ? this.matrices[index] : ZERO)
+    this.dirty = false
+    const out = this.mesh.instanceMatrix.array as Float32Array, col = this.mesh.instanceColor!.array as Float32Array
+    const limit = Math.ceil(this.matrices.length * this.detail), b = this.bounds
+    let n = 0
+    for (let i = 0; i < limit; i++) {
+      if (this.hidden.has(i)) continue
+      _sphere.center.set(b[i * 4], b[i * 4 + 1], b[i * 4 + 2]); _sphere.radius = b[i * 4 + 3] + margin
+      if (!frustum.intersectsSphere(_sphere)) continue
+      this.matrices[i].toArray(out, n * 16)
+      col[n * 3] = this.rgb[i * 3]; col[n * 3 + 1] = this.rgb[i * 3 + 1]; col[n * 3 + 2] = this.rgb[i * 3 + 2]
+      n++
+    }
+    this.mesh.count = n
     this.mesh.instanceMatrix.needsUpdate = true
+    this.mesh.instanceColor!.needsUpdate = true
   }
 }
 
@@ -770,6 +1078,7 @@ varying vec3 vDir;
 void main() { vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p; }`
 const SKY_FRAG = /* glsl */ `
 uniform vec3 uTop, uHorizon, uLow, uSun, uSunDir;
+uniform float uStars;
 varying vec3 vDir;
 void main() {
   vec3 d = normalize(vDir);
@@ -786,13 +1095,21 @@ void main() {
   c = mix(c, rockCol, (1.0 - smoothstep(peak - 0.004, peak + 0.004, d.y)) * 0.85);
   c = mix(c, mix(uHorizon, uLow, 0.35) * (1.0 + 0.25 * smoothstep(bank - 0.035, bank, d.y)), 1.0 - smoothstep(bank - 0.006, bank + 0.006, d.y));
   c = mix(c, uLow, smoothstep(0.1, 0.45, -d.y));
+  if (uStars > 0.0 && d.y > 0.0) {
+    vec3 cell = floor(d * 90.0);
+    float h = fract(sin(dot(cell, vec3(12.9, 78.2, 37.7))) * 43758.5453);
+    c += vec3(0.8, 0.85, 1.0) * step(0.975, h) * smoothstep(0.55, 0.1, length(fract(d * 90.0) - 0.5)) * (h - 0.96) * 60.0 * uStars * smoothstep(0.02, 0.2, d.y);
+    vec3 moon = normalize(vec3(-0.35, 0.22, -0.9));
+    float m = dot(d, moon);
+    c += vec3(1.5, 1.6, 1.9) * smoothstep(0.9990, 0.9993, m) * step(0.5, uStars) + vec3(0.2, 0.25, 0.5) * pow(max(m, 0.0), 60.0) * uStars;
+  }
   gl_FragColor = vec4(c, 1.0);
 }`
 const CLOUD_VERT = /* glsl */ `
 varying vec3 vW;
 void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`
 const CLOUD_FRAG = /* glsl */ `
-uniform vec3 uLit, uShade, uBase, uFar;
+uniform vec3 uLit, uShade, uFar;
 uniform float uTime, uSolid, uScale;
 uniform vec2 uCenter;
 varying vec3 vW;
@@ -809,31 +1126,31 @@ void main() {
   float cloud = smoothstep(0.42, 0.62, n);
   vec3 c = mix(uShade, uLit, lit);
   float far = smoothstep(30.0, 150.0, length(vW.xz - uCenter));
-  if (uSolid > 0.5) gl_FragColor = vec4(mix(mix(uBase, c, cloud * 0.9), uFar, far), 1.0);
-  else gl_FragColor = vec4(mix(c, uFar, far), cloud * 0.55);
+  gl_FragColor = vec4(mix(c, uFar, far), cloud * uSolid * (1.0 - far));
 }`
 
 const PETAL_VERT = /* glsl */ `
 attribute vec4 seed;
-uniform float uTime;
+uniform float uTime, uFall, uSize;
 uniform vec3 uCenter;
 varying float vShade;
 void main() {
   float t = uTime * (0.6 + seed.w * 0.5);
   vec3 box = vec3(44.0, 9.0, 34.0);
-  vec3 p = seed.xyz * box + vec3(t * 1.1 + sin(t * 1.3 + seed.w * 20.0) * 0.6, -t * 0.55, t * 0.35 + cos(t * 1.7 + seed.x * 30.0) * 0.5);
+  vec3 p = seed.xyz * box + vec3(t * 1.1 + sin(t * 1.3 + seed.w * 20.0) * 0.6, t * uFall, t * 0.35 + cos(t * 1.7 + seed.x * 30.0) * 0.5);
   p.xz = mod(p.xz - uCenter.xz + box.xz * 0.5, box.xz) - box.xz * 0.5 + uCenter.xz;
   p.y = mod(p.y, box.y);
   float a = t * 2.3 + seed.w * 40.0, b = t * 1.7 + seed.y * 40.0;
-  vec3 v = position;
+  vec3 v = position * uSize;
   v.yz = mat2(cos(a), sin(a), -sin(a), cos(a)) * v.yz;
   v.xz = mat2(cos(b), sin(b), -sin(b), cos(b)) * v.xz;
   vShade = 0.75 + 0.35 * abs(sin(a));
   gl_Position = projectionMatrix * viewMatrix * vec4(p + v, 1.0);
 }`
 const PETAL_FRAG = /* glsl */ `
+uniform vec3 uColor;
 varying float vShade;
-void main() { gl_FragColor = vec4(vec3(0.85, 0.3, 0.46) * vShade, 1.0); }`
+void main() { gl_FragColor = vec4(uColor * vShade, 1.0); }`
 
 const SCORCH_VERT = /* glsl */ `
 attribute vec2 info;
@@ -850,7 +1167,17 @@ varying vec2 vUv;
 varying float vA;
 void main() { vec4 c = texture2D(map, vUv); gl_FragColor = vec4(c.rgb * 0.9, c.a * vA); }`
 
-interface PatchOpts { world?: number; sway?: boolean; fade?: boolean; floor?: boolean; glow?: number }
+interface PatchOpts {
+  world?: number; sway?: boolean; floor?: boolean; glow?: number
+  /** vor dem Helden: 'kappen' drückt Höhen zusammen, 'weg' blendet aus */
+  fade?: 'kappen' | 'weg'
+  /** Gegenlicht-Schein */
+  sss?: number
+  /** Gebrauchsspuren auf Mauern */
+  wear?: boolean
+  /** sway = Ringnummer (dreht) bzw. Schwebehöhe (schwebt) */
+  spin?: boolean; bob?: boolean
+}
 
 // ---------------------------------------------------------------- Umgebung
 export class Environment {
@@ -865,7 +1192,11 @@ export class Environment {
   private clouds: THREE.ShaderMaterial[] = []
   private cloudMeshes: THREE.Mesh[] = []
   private petalsAir: THREE.Mesh | null = null
-  private detailMeshes: { mesh: THREE.InstancedMesh; full: number }[] = []
+  private batches: Batch[] = []
+  private cullPos = new THREE.Vector3(1e9, 0, 0)
+  private cullDir = new THREE.Vector3()
+  private cullDirty = true
+  private beams: THREE.Object3D | null = null
   private debrisStone: Debris | null = null
   private debrisTile: Debris | null = null
   private scorchMesh: THREE.InstancedMesh | null = null
@@ -895,6 +1226,14 @@ export class Environment {
     uMapSize: { value: new THREE.Vector2(1, 1) },
     uAbyss: { value: new THREE.Color() },
     uDetailTex: { value: null as THREE.Texture | null },
+    uWear: { value: null as THREE.Texture | null },
+    uBounce: { value: new THREE.Color() },
+    uShaft: { value: new THREE.Color() },
+    uMoss: { value: new THREE.Color() },
+    uInlay: { value: new THREE.Color() },
+    uCons: { value: 0 },
+    uSunView: { value: new THREE.Vector3(0, 1, 0) },
+    uSunCol: { value: new THREE.Color() },
   }
   private onGround = (x: number, z: number): boolean => this.cellAt(Math.floor(x / CELL), Math.floor(z / CELL)) !== VOID
 
@@ -949,17 +1288,19 @@ export class Environment {
     for (const c of this.cloudMeshes) if (c.userData.wisp) c.visible = this.quality !== 'niedrig'
   }
 
-  /** Material-Erweiterung: Welt-UV, Wind, Ausblenden vor dem Helden, Abgrund-Dunst, Boden-Schatten. */
+  /** Material-Erweiterung: Welt-UV, Wind, Kappen vor dem Helden, Gebrauchsspuren, Aufhelllicht, Abgrund-Dunst. */
   private patch<T extends THREE.Material>(m: T, o: PatchOpts): T {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.u)
       let v = s.vertexShader, f = s.fragmentShader
       v = v.replace('#include <common>', `#include <common>
-varying vec3 vEnvW;
-varying vec4 vEnvClip;
+varying vec3 vEnvW, vEnvN;
+varying float vHide;
 uniform float uTime;
 uniform vec4 uPush[${PUSHES}];
-${o.sway ? 'attribute float sway;' : ''}`)
+uniform vec3 uFocus;
+uniform vec4 uFocusW;
+${o.sway || o.spin || o.bob ? 'attribute float sway;' : ''}`)
       if (o.world) {
         v = v.replace('#include <uv_vertex>', `#include <uv_vertex>
 {
@@ -981,11 +1322,23 @@ ${o.sway ? 'attribute float sway;' : ''}`)
   #endif
 }`)
       }
+      if (o.spin) v = v.replace('#include <begin_vertex>', `#include <begin_vertex>
+if (sway > 0.5) {
+  float a = uTime * (0.5 - sway * 0.11) * (sway > 1.5 && sway < 2.5 ? -1.0 : 1.0);
+  vec3 q = transformed - vec3(0.0, 1.95, 0.0);
+  mat2 m2 = mat2(cos(a), sin(a), -sin(a), cos(a));
+  if (sway < 1.5) q.xz = m2 * q.xz; else if (sway < 2.5) { q.xz = m2 * q.xz; } else q.yz = m2 * q.yz;
+  transformed = q + vec3(0.0, 1.95, 0.0);
+}`)
       v = v.replace('#include <project_vertex>', `vec4 wPos = vec4(transformed, 1.0);
+vec3 wN = objectNormal;
 #ifdef USE_INSTANCING
 wPos = instanceMatrix * wPos;
+wN = mat3(instanceMatrix) * wN;
 #endif
 wPos = modelMatrix * wPos;
+vEnvN = normalize(mat3(modelMatrix) * wN);
+${o.bob ? 'wPos.y += sin(uTime * 1.4 + sway * 9.0 + wPos.x) * 0.09 * step(0.01, sway);' : ''}
 ${o.sway ? `if (sway > 0.0) {
   float ph = wPos.x * 0.7 + wPos.z * 0.9;
   vec2 wind = vec2(sin(uTime * 1.7 + ph) + 0.5 * sin(uTime * 3.9 + ph * 2.3), 0.6 * cos(uTime * 1.3 + ph * 1.2)) * 0.06;
@@ -998,65 +1351,119 @@ ${o.sway ? `if (sway > 0.0) {
   wPos.xz += wind * sway;
   wPos.y -= min(length(wind), 0.8) * sway * 0.3;
 }` : ''}
+vHide = 0.0;
+${o.fade ? `if (uFocus.z > 0.0) {
+  // was zur Kamera hin vor dem Helden steht
+  vec2 rel = wPos.xz - uFocusW.xy;
+  float fw = dot(rel, uFocusW.zw), lat = abs(rel.x * uFocusW.w - rel.y * uFocusW.z);
+  float k = smoothstep(0.2, 0.9, fw) * (1.0 - smoothstep(4.2, 5.6, fw)) * (1.0 - smoothstep(2.6, 4.2, lat));
+  ${o.fade === 'kappen' ? 'if (wPos.y > 0.95) wPos.y = 0.95 + (wPos.y - 0.95) * (1.0 - k * 0.975);' : 'vHide = k;'}
+}` : ''}
 vEnvW = wPos.xyz;
 vec4 mvPosition = viewMatrix * wPos;
-gl_Position = projectionMatrix * mvPosition;
-vEnvClip = gl_Position;`)
+gl_Position = projectionMatrix * mvPosition;`)
       f = f.replace('#include <common>', `#include <common>
-varying vec3 vEnvW;
-varying vec4 vEnvClip;
-uniform vec3 uFocus, uAbyss;
-uniform float uAspect;
-uniform vec2 uOval;
-uniform vec4 uFocusW;
-${o.floor ? 'uniform sampler2D uFloorAo, uDetailTex;\nuniform vec2 uMapSize;' : ''}`)
-      if (o.fade) {
-        f = f.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-// alles, was zur Kamera hin vor dem Helden steht
-if (uFocus.z > 0.0 && vEnvW.y > 0.45 && dot(vEnvW.xz - uFocusW.xy, uFocusW.zw) > 0.55) {
-  vec2 n = vEnvClip.xy / vEnvClip.w - uFocus.xy;
-  n.x *= uAspect;
-  float e = length(n / uOval);
-  float hide = (1.0 - smoothstep(0.65, 1.0, e)) * 0.86;
-  if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < hide) discard;
+varying vec3 vEnvW, vEnvN;
+varying float vHide;
+uniform float uTime, uCons;
+uniform vec3 uAbyss, uBounce, uShaft, uMoss, uInlay, uSunView, uSunCol;
+uniform sampler2D uWear;
+${o.floor ? `uniform sampler2D uFloorAo, uDetailTex;
+uniform vec2 uMapSize;
+vec2 envHash(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+float envSeg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)); }` : ''}`)
+      if (o.fade === 'weg') f = f.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+if (vHide > 0.5 && vEnvW.y > 0.9) discard;`)
+      if (o.wear) f = f.replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec4 wr = texture2D(uWear, vec2(vEnvW.x + vEnvW.z, vEnvW.y + (vEnvW.x - vEnvW.z) * step(0.7, abs(vEnvN.y))) / 6.0);
+  vec3 an = abs(vEnvN);
+  float top = step(0.8, vEnvN.y);
+  // Risse und Flecken
+  diffuseColor.rgb *= 1.0 - wr.r * 0.6;
+  diffuseColor.rgb *= 1.0 - wr.g * 0.22 * (1.0 - top);
+  // abgenutzte, helle Kanten an den Fasen
+  float edge = smoothstep(0.08, 0.2, 1.0 - max(an.x, max(an.y, an.z)));
+  diffuseColor.rgb *= 1.0 + edge * (0.15 + wr.a * 0.45);
+  // Schmutz am Fuß, Moos unten und auf den Kronen
+  diffuseColor.rgb *= mix(0.68, 1.0, smoothstep(0.0, 0.75, vEnvW.y + (wr.b - 0.5) * 0.7));
+  float low = 1.0 - smoothstep(0.1, 0.7, vEnvW.y);
+  float moss = smoothstep(0.56, 0.7, wr.b + low * 0.16 + top * 0.04) * max(low, top);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uMoss * (0.55 + wr.a * 0.9), moss * 0.85);
 }`)
-      }
-      if (o.floor) {
-        f = f.replace('#include <color_fragment>', `#include <color_fragment>
+      if (o.floor) f = f.replace('#include <color_fragment>', `#include <color_fragment>
+float envInlay = 0.0;
 {
   // großflächige Variation gegen Wiederholung
   float macro = clamp((texture2D(uDetailTex, vEnvW.xz / 47.0).g - 0.6) * 2.5, -0.5, 0.5);
   float macro2 = clamp(texture2D(uDetailTex, vEnvW.xz / 19.0 + 0.37).g - 0.6, -0.3, 0.3);
-  diffuseColor.rgb *= 1.0 + macro * 0.3 + macro2 * 0.25;
-  diffuseColor.rgb *= mix(vec3(0.95, 0.98, 1.06), vec3(1.07, 0.99, 0.91), smoothstep(-0.25, 0.25, macro));
+  diffuseColor.rgb *= 1.0 + macro * 0.2 + macro2 * 0.18;
+  diffuseColor.rgb *= mix(vec3(0.95, 0.98, 1.06), vec3(1.05, 0.99, 0.93), smoothstep(-0.25, 0.25, macro));
   // Intarsie in der Raummitte
   vec2 c = vEnvW.xz - uMapSize * 0.5;
   float r = length(c), a = atan(c.y, c.x);
-  float ring = max(1.0 - smoothstep(0.1, 0.16, abs(r - 6.2)), 1.0 - smoothstep(0.06, 0.1, abs(r - 5.6)));
-  ring = max(ring, (1.0 - smoothstep(0.08, 0.13, abs(r - 2.4))));
+  float ringL = max(1.0 - smoothstep(0.1, 0.16, abs(r - 6.2)), 1.0 - smoothstep(0.06, 0.1, abs(r - 5.6)));
+  ringL = max(ringL, (1.0 - smoothstep(0.08, 0.13, abs(r - 2.4))));
   float star = 1.0 - smoothstep(0.0, 0.05, r - 2.4 - 3.0 * pow(abs(cos(a * 4.0)), 14.0));
   float dash = step(5.6, r) * step(r, 6.2) * step(0.72, fract(a * 24.0 / 6.2832));
   float wear = smoothstep(0.42, 0.62, texture2D(uDetailTex, vEnvW.xz / 9.0).g);
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.6, 0.45, 0.46), max(star * step(2.4, r) * 0.7, dash * 0.8) * wear);
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.45, 1.12, 0.78), ring * wear);
-  // Kontaktschatten an Mauern und Dingen
+  wear = mix(wear, 1.0, uCons);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.6, 0.45, 0.5), max(star * step(2.4, r) * 0.7, dash * 0.8) * wear);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uInlay * 0.55, ringL * wear * 0.7);
+  if (uCons > 0.5) {
+    // eingelegte Sternbilder
+    vec2 g = vEnvW.xz / 7.0, id = floor(g), q = (g - id) * 7.0;
+    vec2 p0 = 1.0 + envHash(id) * 2.2, p1 = vec2(3.6, 0.9) + envHash(id + 7.0) * 2.0;
+    vec2 p2 = vec2(3.2, 3.6) + envHash(id + 13.0) * 2.4, p3 = vec2(0.8, 3.8) + envHash(id + 29.0) * 2.2;
+    float line = min(min(envSeg(q, p0, p1), envSeg(q, p1, p2)), envHash(id + 3.0).x > 0.5 ? envSeg(q, p2, p3) : envSeg(q, p1, p3));
+    float dots = 9.0;
+    vec2 ps[4] = vec2[4](p0, p1, p2, p3);
+    for (int i = 0; i < 4; i++) { vec2 d = abs(q - ps[i]); dots = min(dots, pow(sqrt(d.x) + sqrt(d.y), 2.0) * 0.6); }
+    float l = 1.0 - smoothstep(0.012, 0.035, line);
+    float s = 1.0 - smoothstep(0.1, 0.17, dots);
+    envInlay = max(l * 0.55, s) * step(6.6, r);
+    diffuseColor.rgb = mix(diffuseColor.rgb, uInlay * 0.8, max(envInlay, s * 0.9));
+  }
+  // Risse, Flecken und Moos (am stärksten in den Winkeln an Mauern)
   float ao = texture2D(uFloorAo, vEnvW.xz / uMapSize).r;
-  diffuseColor.rgb *= mix(vec3(0.34, 0.3, 0.46), vec3(1.0), ao);
+  vec4 wr = texture2D(uWear, vEnvW.xz / 13.0);
+  vec4 wr2 = texture2D(uWear, vec2(-vEnvW.z, vEnvW.x) / 31.0 + 0.43);
+  diffuseColor.rgb *= 1.0 - wr.r * 0.55 * smoothstep(0.3, 0.6, wr2.b);
+  diffuseColor.rgb *= 1.0 - wr2.g * 0.16;
+  float nearW = smoothstep(0.02, 0.35, 1.0 - ao);
+  float moss = smoothstep(0.5, 0.68, wr.b + nearW * 0.22 - 0.07) * max(nearW, smoothstep(0.62, 0.8, wr2.b) * 0.7);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uMoss * (0.5 + wr.a), moss * 0.8);
+  // Kontaktschatten an Mauern und Dingen
+  diffuseColor.rgb *= mix(vec3(0.38, 0.34, 0.5), vec3(1.0), ao);
 }`)
-      }
-      if (o.glow) f = f.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += diffuseColor.rgb * ${o.glow.toFixed(3)};`)
+      f = f.replace('#include <aomap_fragment>', `#include <aomap_fragment>
+// farbiges Aufhelllicht vom Boden (billige Näherung indirekten Lichts)
+reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * (0.55 - 0.45 * vEnvN.y) * exp(-max(vEnvW.y, 0.0) * 0.4) * 0.55;`)
+      f = f.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+${o.glow ? `totalEmissiveRadiance += diffuseColor.rgb * ${o.glow.toFixed(3)};` : ''}
+${o.sss ? `{
+  float through = max(0.0, -dot(normal, uSunView));
+  float fr = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+  totalEmissiveRadiance += diffuseColor.rgb * (uSunCol * through * 0.45 + (uSunCol * 0.4 + 0.5) * fr * fr) * ${o.sss.toFixed(3)};
+}` : ''}
+${o.floor ? 'totalEmissiveRadiance += uInlay * envInlay * 0.12;' : ''}
+{
+  // sanfte Lichtbahnen auf der Umgebung (nie auf Figuren)
+  float q = vEnvW.x * 0.55 + vEnvW.z * 0.85 + vEnvW.y * 0.7;
+  float band = sin(q * 0.42 + uTime * 0.11) * 0.6 + sin(q * 1.13 - uTime * 0.07 + 1.7) * 0.4;
+  totalEmissiveRadiance += uShaft * smoothstep(0.45, 0.95, band) * (diffuseColor.rgb * 0.5 + 0.06);
+}`)
       // Tiefe unter dem Turm versinkt im Dunst
       f = f.replace('#include <opaque_fragment>', `#include <opaque_fragment>
-gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y) * 0.92);`)
+gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y) * 0.9);`)
       s.vertexShader = v; s.fragmentShader = f
     }
-    m.customProgramCacheKey = () => `env${o.world ?? 0}|${+!!o.sway}${+!!o.fade}${+!!o.floor}|${o.glow ?? 0}`
+    m.customProgramCacheKey = () => `env|${JSON.stringify(o)}`
     return m
   }
 
   private surface(kind: MaterialKind, o: PatchOpts, params: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
-    return this.patch(createMaterial(kind, params), { world: 1 / TILE_METERS[kind], ...o })
+    return this.patch(createMaterial(kind, params), { world: 1 / TILE_METERS[kind], wear: kind === 'stein', ...o })
   }
   private plain(o: PatchOpts, params: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
     return this.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, ...params }), o)
@@ -1348,7 +1755,11 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
     air.instanceCount = 200
     this.petalsAir = new THREE.Mesh(air, new THREE.ShaderMaterial({
       vertexShader: PETAL_VERT, fragmentShader: PETAL_FRAG, side: THREE.DoubleSide,
-      uniforms: { uTime: this.u.uTime, uCenter: { value: new THREE.Vector3(this.w, 0, this.h) } },
+      uniforms: {
+        uTime: this.u.uTime, uCenter: { value: new THREE.Vector3(this.w, 0, this.h) },
+        uFall: { value: kind === 0 ? -0.55 : 0.22 }, uSize: { value: kind === 0 ? 1 : 0.55 },
+        uColor: { value: kind === 0 ? new THREE.Color(0.85, 0.3, 0.46) : kind === 1 ? new THREE.Color(1.3, 1.0, 2.2) : new THREE.Color(0.7, 1.6, 2.0) },
+      },
     }))
     this.petalsAir.frustumCulled = false
     this.root.add(this.petalsAir)

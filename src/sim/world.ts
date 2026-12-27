@@ -17,6 +17,7 @@ import type { FloorSpec } from './director'
 export const DT = 1 / 60
 export const MAX_ENEMIES = 320
 const MAX_PICKUPS = 500
+const SEAL_HP = 2200
 
 export interface HurtOpts {
   /** Woher der Treffer kommt (für Schildblock und Rückstoß) */
@@ -59,12 +60,15 @@ export class World {
   streakT = 0
   /** Fähigkeiten seit Etagenbeginn (Echo) */
   casts = 0
+  /** Ultimates und Kombos dieser Etage, die Gefährten reagieren darauf */
+  ults = 0; combos = 0; walls = 0
   avatarKills = 0
   combosSeen: Partial<Record<ComboId, number>> = {}
   /** einmal je Etage */
   turmherzUsed = false
   phoenixUsed = false
   hpMult: number
+  might = 1
   dmgMult: number
   /** Regie: siehe director.ts */
   dir = { t: 0, wave: 0, cd: 0, quiet: 0, bossId: 0, spawned: 0 }
@@ -91,7 +95,8 @@ export class World {
     }
     this.exit.x = spec.exit.x; this.exit.z = spec.exit.z
     this.objective = { ...spec.objective }
-    this.seals = spec.seals.map((p) => ({ id: this.ids++, x: p.x, z: p.z, hp: 60 * 12 * this.hpMult * 0.5, maxHp: 60 * 12 * this.hpMult * 0.5, flash: 0, dead: false }))
+    this.might = this.calcMight()
+    this.seals = spec.seals.map((p) => ({ id: this.ids++, x: p.x, z: p.z, hp: SEAL_HP * this.hpMult, maxHp: SEAL_HP * this.hpMult, flash: 0, dead: false, guard: spec.guard, guardMax: spec.guard }))
     this.chests = spec.chests.map((p) => ({ x: p.x, z: p.z, open: false }))
     this.companions = makeCompanions(this)
     grid.flow(s.x, s.z)
@@ -102,9 +107,12 @@ export class World {
   emit(ev: GameEvent): void { if (this.events.length < 4000) this.events.push(ev) }
   after(t: number, fn: () => void): void { this.delayed.push({ t, fn }) }
 
+  /** Stärke des Helden im Verhältnis zur Etage: 1 = passend. Starke Helden bekommen viel mehr Gegner. */
+  private calcMight(): number { return ((this.build.power / 10) * Math.pow(RANK_DMG, this.build.weaponRank - 1)) / this.hpMult }
   setBuild(b: Build): void {
     const f = this.hero.hp / this.build.maxHp
     this.build = b
+    this.might = this.calcMight()
     if (!this.hero.dead) this.hero.hp = Math.min(b.maxHp, Math.max(1, f * b.maxHp))
     this.companions = makeCompanions(this, this.companions)
   }
@@ -206,6 +214,7 @@ export class World {
           h.castSkill = s
           h.dir = aim
           this.casts++
+          if (SKILLS[s].ult) this.ults++
           castSkill(this, s, input.ax, input.az, i, 1)
           if (b.gear.has('echohandschuhe') && this.casts % 4 === 0) this.echoes.push({ t: 0.45, skill: s, x: input.ax, z: input.az })
           if (this.has('lw2') && this.casts % 3 === 0) this.echoes.push({ t: 0.9, skill: s, x: input.ax, z: input.az })
@@ -301,6 +310,7 @@ export class World {
     }
     let dmg = mult * this.dmgMult * (h.avatar > 0 ? 0.4 : 1) * (h.whirl > 0 ? 0.6 : 1) * this.rng.range(0.9, 1.1)
     if (h.shield > 0) { const s = Math.min(h.shield, dmg); h.shield -= s; dmg -= s }
+    dmg = this.guard(dmg)
     h.hp -= dmg
     h.iframes = 0.4
     h.hurtT = 0.4
@@ -309,6 +319,15 @@ export class World {
     if (h.hp <= 0) this.heroDown()
     return true
   }
+  /** Brumm fängt einen Teil des Schadens ab (Knoten „Das übernehme ich“). */
+  private guard(dmg: number): number {
+    const c = this.companions.find((q) => q.id === 'brumm' && q.down <= 0)
+    if (!c || !this.mate('brumm', 'br9') || this.d2(c.x, c.z, this.hero.x, this.hero.z) > 144) return dmg
+    c.hp -= dmg * 0.3
+    return dmg * 0.65
+  }
+  /** Hat ein Gefährte diesen Knoten eingeschaltet? */
+  mate(id: 'runa' | 'brumm', node: string): boolean { return this.build.companions.some((c) => c.id === id && c.nodes.has(node)) }
   /** Schlägt genau jetzt etwas zu? Dann war das Ausweichen haarscharf. */
   private threatened(): boolean {
     const h = this.hero
@@ -365,7 +384,7 @@ export class World {
   spawn(kind: EnemyKind, x: number, z: number, elite: EliteAffix | null = null, leader = false): Enemy | null {
     if (this.enemies.length >= MAX_ENEMIES) return null
     const d = ENEMIES[kind], q = elite ? ELITE[elite] : null
-    const hp = d.hp * this.hpMult * (q ? q.hp : 1) * (leader ? 1.7 : 1)
+    const hp = d.hp * this.hpMult * (q ? q.hp : 1) * (leader ? 6 : 1)
     const scale = (q ? q.scale : 1) * (leader ? 1.15 : 1)
     const e: Enemy = {
       id: this.ids++, kind, elite, leader, x, z, px: x, pz: z, vx: 0, vz: 0, kx: 0, kz: 0, y: 0, vy: 0,
@@ -497,11 +516,14 @@ export class World {
       if (h.avatar <= 0 && ++this.avatarKills >= 80) { this.avatarKills = 0; h.avatar = 9; this.emit({ e: 'revive', how: 'avatar' }) }
     }
     if (this.has('lw1') && !silent && this.rng.chance(0.12)) this.addField('sog', e.x, e.z, 2.6, 0.7, 0.5, 'raum', 0, 9)
+    for (const s of this.seals) if (!s.dead && s.guard > 0 && this.d2(s.x, s.z, e.x, e.z) < 13 * 13) { s.guard--; if (s.guard === 0) { this.emit({ e: 'seal', x: s.x, z: s.z, broken: false }); this.push2(s.x, s.z) } break }
     if (this.objective.kind === 'horde' || this.objective.kind === 'probe') this.objective.have++
     else if (this.objective.kind === 'jagd' && e.leader) this.objective.have++
     else if (this.objective.kind === 'sturm' && e.leader) this.objective.have++
     else if (this.objective.kind === 'boss' && this.isBoss(e)) this.objective.have++
   }
+  /** Druckwelle, wenn der Schutz eines Siegels fällt. */
+  private push2(x: number, z: number): void { for (const q of this.near(x, z, 7)) this.push(q, x, z, 12) }
   kesselBlast(x: number, z: number, scale: number): void {
     const r = 3 * scale
     this.emit({ e: 'explosion', x, z, r, element: 'feuer', big: 1 })
@@ -529,6 +551,7 @@ export class World {
   hurtSeals(x: number, z: number, r: number, mult: number): void {
     for (const s of this.seals) {
       if (s.dead || this.d2(s.x, s.z, x, z) > (r + 1) * (r + 1)) continue
+      if (s.guard > 0) { if (s.flash <= 0) { s.flash = 0.12; this.emit({ e: 'blocked', x: s.x, z: s.z, dir: Math.atan2(z - s.z, x - s.x) }) } continue }
       const dmg = this.build.power * mult
       s.hp -= dmg; s.flash = 0.12
       this.emit({ e: 'hit', x: s.x, z: s.z, y: 2, dmg, crit: false, element: 'stein', kill: false, big: false, id: s.id })
@@ -576,6 +599,7 @@ export class World {
     const g = this.grid, t = g.at(cx, cz)
     if (!g.solid(t)) return
     g.set(cx, cz, FLOOR)
+    this.walls++
     const wx = (cx + 0.5) * CELL, wz = (cz + 0.5) * CELL
     let dx = wx - fx, dz = wz - fz
     const l = Math.hypot(dx, dz) || 1
@@ -593,6 +617,7 @@ export class World {
     this.combosSeen[id] = (this.combosSeen[id] ?? 0) + 1
     if ((this.comboCd[id] ?? 0) > 0) return false
     this.comboCd[id] = 1.2
+    this.combos++
     this.emit({ e: 'combo', id, x, z, n })
     if (this.has('kp6')) this.heal(this.build.maxHp * 0.04)
     return true

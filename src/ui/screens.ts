@@ -187,6 +187,56 @@ export class Screens {
     this.focusFirst()
   }
 
+  /** Spielstand: sichern, laden, neu beginnen. onImport liefert einen Fehlertext oder null. */
+  transfer(o: { onExport(): void; onImport(file: File): Promise<string | null>; onNew(): void; onBack(): void }): void {
+    const s = this.show('spielstand', o.onBack)
+    s.innerHTML = `<div class="fenster tafel schmal"><h2>Spielstand</h2><p class="info">Dein Fortschritt wird automatisch in diesem Browser gespeichert.</p><p class="fehler" role="alert"></p><nav class="spalte"></nav></div>`
+    const again = () => this.transfer(o)
+    const load = this.filePicker(s, o.onImport)
+    this.buttons(s.querySelector('nav')!, [
+      { text: 'Als Datei sichern', icon: 'buch', cls: 'haupt', onClick: o.onExport },
+      { text: 'Datei laden', icon: 'truhe', onClick: load },
+      { text: 'Neu beginnen', icon: 'lagerfeuer', cls: 'leise', onClick: () =>
+        this.confirm('Wirklich ganz von vorn beginnen?', 'Ja, neu beginnen', 'Abbrechen', a => !a ? again() :
+          this.confirm('Ganz sicher? Stufen, Knoten und Beute sind dann weg.\nSichere den Stand vorher als Datei, wenn du ihn behalten willst.', 'Endgültig löschen', 'Abbrechen', b => b ? o.onNew() : again())) },
+      { text: 'Zurück', icon: 'pfeil', onClick: o.onBack },
+    ])
+    this.focusFirst()
+  }
+
+  /** Spielstand lässt sich nicht lesen. Es wurde nichts überschrieben. */
+  broken(o: { tooNew: boolean; onDownload(): void; onImport(file: File): Promise<string | null>; onNew(): void }): void {
+    const s = this.show('spielstand kaputt', null)
+    s.innerHTML = `<div class="fenster tafel"><h2>${o.tooNew ? 'Neuerer Spielstand' : 'Spielstand nicht lesbar'}</h2>
+      <p class="frage">${o.tooNew ? 'Dieser Spielstand stammt von einer neueren Version des Spiels.' : 'Dein Spielstand ist beschädigt und lässt sich gerade nicht öffnen.'}</p>
+      <p class="info">Keine Sorge: Es wurde nichts überschrieben. Du hast drei Wege.</p><p class="fehler" role="alert"></p><nav class="spalte"></nav></div>`
+    const load = this.filePicker(s, o.onImport)
+    this.buttons(s.querySelector('nav')!, [
+      { text: 'Defekten Stand als Datei sichern', icon: 'buch', cls: 'haupt', onClick: o.onDownload },
+      { text: 'Gesicherte Datei laden', icon: 'truhe', onClick: load },
+      { text: 'Neu beginnen', icon: 'lagerfeuer', cls: 'leise', onClick: () =>
+        this.confirm('Mit einem neuen Spielstand beginnen?\nSichere den alten vorher, wenn du ihn behalten willst.', 'Neu beginnen', 'Abbrechen', ok => ok ? o.onNew() : this.broken(o)) },
+    ])
+    this.focusFirst()
+  }
+
+  private filePicker(s: HTMLElement, onImport: (f: File) => Promise<string | null>): () => void {
+    const inp = document.createElement('input')
+    inp.type = 'file'
+    inp.hidden = true
+    s.appendChild(inp)
+    inp.onchange = async () => {
+      const f = inp.files?.[0]
+      inp.value = ''
+      if (!f) return
+      const err = await onImport(f)
+      const box = s.querySelector('.fehler')
+      if (box) box.textContent = err ?? ''
+      if (err) this.onUi('fehler')
+    }
+    return () => inp.click()
+  }
+
   private show(kind: string, back: (() => void) | null): HTMLDivElement {
     this.isOpen = true
     this.back = back
@@ -208,7 +258,7 @@ export class Screens {
     }
   }
 
-  private focusables(): HTMLElement[] { return [...this.layer.querySelectorAll<HTMLElement>('button, input')] }
+  private focusables(): HTMLElement[] { return [...this.layer.querySelectorAll<HTMLElement>('button, input:not([hidden])')] }
 
   private focusFirst(sel?: string): void {
     const f = (sel && this.layer.querySelector<HTMLElement>(sel)) || this.focusables()[0]
@@ -216,7 +266,8 @@ export class Screens {
   }
 
   private key = (e: KeyboardEvent): void => {
-    if (!this.isOpen) return
+    // Menü und Gespräch liegen darüber und haben Vorrang
+    if (!this.isOpen || document.querySelector('.menue:not(.aus), .dialog:not(.aus)')) return
     const done = () => { e.preventDefault(); e.stopImmediatePropagation() }
     if (e.code === 'Escape') {
       done()

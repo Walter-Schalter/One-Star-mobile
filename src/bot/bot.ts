@@ -10,9 +10,11 @@ export interface BotMind {
   strafe: number
   out: Input
   wait: number
+  /** Pause bis zum nächsten Tastendruck und träge nachgeführtes Ziel */
+  think: number; ax: number; az: number; errX: number; errZ: number
 }
 export function makeBot(skill = 0.6): BotMind {
-  return { skill, t: 0, strafe: 1, wait: 0, out: { mx: 0, mz: 0, ax: 0, az: 0, dodge: false, cast: [false, false, false, false] } }
+  return { skill, t: 0, strafe: 1, wait: 0, think: 0.5, ax: 0, az: 0, errX: 0, errZ: 0, out: { mx: 0, mz: 0, ax: 0, az: 0, dodge: false, cast: [false, false, false, false] } }
 }
 const f = { x: 0, z: 0 }
 
@@ -24,7 +26,8 @@ export function think(m: BotMind, w: BotView, dt: number, rnd: () => number): In
   o.dodge = false
   for (let i = 0; i < 4; i++) o.cast[i] = false
   m.t -= dt; m.wait -= dt
-  if (m.t <= 0) { m.t = 1 + rnd() * 2; m.strafe = rnd() < 0.5 ? -1 : 1 }
+  if (m.t <= 0) { m.t = 1 + rnd() * 2; m.strafe = rnd() < 0.5 ? -1 : 1; const q = (1 - m.skill) * 2.4; m.errX = (rnd() * 2 - 1) * q; m.errZ = (rnd() * 2 - 1) * q }
+  m.think -= dt
 
   // Lagebild
   let near = null as null | BotView['enemies'][number], nd = 1e9, crowd = 0, cx = 0, cz = 0, cn = 0, rx = 0, rz = 0
@@ -51,7 +54,10 @@ export function think(m: BotMind, w: BotView, dt: number, rnd: () => number): In
   let seal = null as null | BotView['seals'][number], sd = 1e9
   for (const s of w.seals) if (!s.dead) { const d = Math.hypot(s.x - h.x, s.z - h.z); if (d < sd) { sd = d; seal = s } }
   if (seal && sd < 9 && rnd() < 0.6) { ax = seal.x; az = seal.z }
-  o.ax = ax; o.az = az
+  // Die Maus folgt mit Verzögerung und trifft nicht genau
+  const lag = Math.min(1, dt * (3 + 14 * m.skill))
+  m.ax += (ax + m.errX - m.ax) * lag; m.az += (az + m.errZ - m.az) * lag
+  o.ax = m.ax; o.az = m.az
   if (!cn && !near) { o.ax = h.x + Math.cos(h.dir) * 5; o.az = h.z + Math.sin(h.dir) * 5 }
 
   // Laufen
@@ -112,7 +118,7 @@ export function think(m: BotMind, w: BotView, dt: number, rnd: () => number): In
 
   // Fähigkeiten
   const target = goalEnemy || (seal && sd < 9)
-  if (rnd() < dt * (2 + 8 * m.skill)) for (let i = 0; i < 4; i++) {
+  if (m.think <= 0) for (let i = 0; i < 4; i++) {
     const s = w.build.slots[i]
     if (!s || h.cd[i] > 0) continue
     const d = SKILLS[s]
@@ -120,6 +126,7 @@ export function think(m: BotMind, w: BotView, dt: number, rnd: () => number): In
       if (s === 'klingenwirbel' && crowd < 3 && !(target && Math.min(sd, nd) < 3)) continue
       if (s === 'frostwoge' && crowd < 3 && !target) continue
       o.cast[i] = true
+      m.think = 0.25 + (1 - m.skill) * (0.4 + rnd() * 1.2)
       break
     }
   }
