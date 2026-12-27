@@ -9,16 +9,22 @@ Alle Inhalte der Phasen 1 bis 7 sind gebaut und spielbar.
 |---|---|---|
 | 1 Ein perfekter Raum | ja | bestanden |
 | 2 Stärker werden: Skilltree, Speichern, Kombos | ja | bestanden |
-| 3 Der Turm: Etagen, Gegner, Checkpoints, Bosse | ja | Funde behoben, Nachprüfung offen |
-| 4 Craften und Ausrüstung | ja | Funde behoben, Nachprüfung offen |
+| 3 Der Turm: Etagen, Gegner, Checkpoints, Bosse | ja | bestanden |
+| 4 Craften und Ausrüstung | ja | bestanden |
 | 5 Companions | ja | bestanden |
 | 6 Geschichte, Lager, Menüs, Tutorial | ja | bestanden |
-| 7 Balance, Feinschliff, Endlos | ja | Nachprüfung offen |
+| 7 Balance, Feinschliff, Endlos | ja | bestanden |
 
 ## Offen
-- [ ] Drei schwächste Grafikstellen verbessern (Blick nach draußen, Warnflächen im Bosskampf, Trefferblitz und Lagerboden)
-- [ ] Browser-Lauf Etage 1 bis 10 mit der Endfassung wiederholen
-- [ ] Letzte Prüfung durch einen frischen Unteragenten
+Nichts Pflichtiges. Ideen für später, falls Leon weitermachen will:
+- Endlos-Etagen mit dem Fluch „Glockenläuten“ dauern bis zu 9 Minuten, länger als die übrigen.
+- Boden im Kampf und im Lager noch abwechslungsreicher machen.
+
+## Prüfungen durch frische Unteragenten
+1. Prüfung: Fehler beim Speichern, bei Sieg und Tod, Etagendauer, Grafik. Alles behoben.
+2. Prüfung: Boss-Sieg ging vor dem Tor verloren, drei schwache Grafikstellen. Alles behoben.
+3. Prüfung: keine schweren Fehler, keine fehlenden Punkte, alle 7 Phasen bestanden.
+4. Prüfung der letzten Änderungen: fand ein mögliches Einfrieren nach dem Neuladen in Etage 1. Behoben, mit eigenem Test, danach 80 von 80 Starts in Ordnung. Urteil: bestanden.
 
 ## Messwerte
 Testumgebung: Cloud-Rechner mit 4 Kernen, Chromium ohne Grafikkarte (Software-Grafik). Die Bildrate ist dort nicht aussagekräftig,
@@ -26,12 +32,12 @@ deshalb zählen Rechenzeit der Spiellogik und Menge der gezeichneten Dinge (`npx
 
 | Grafik „Hoch“ | Logik je Schritt | Zeichenaufrufe | Dreiecke |
 |---|---|---|---|
-| 150 Gegner | 0,04 ms | 157 | 0,90 Mio. |
-| 300 Gegner | 0,05 ms | 157 | 1,05 Mio. |
+| 150 Gegner | 0,06 ms | 156 | 0,87 Mio. |
+| 300 Gegner | 0,07 ms | 157 | 1,04 Mio. |
 
 Für 60 Bilder pro Sekunde stehen je Bild 16,7 ms zur Verfügung, die Logik braucht also fast nichts davon.
 
-- **Stärker werden:** Etage 1 dauert beim ersten Mal 168 s, mit dem Stand nach Etage 10 noch 9,8 s, also 17-mal schneller.
+- **Stärker werden:** Etage 1 dauert beim ersten Mal 187 s, mit dem Stand nach Etage 10 noch 9,4 s, also rund 20-mal schneller.
 - **Etwas Neues** gibt es im Schnitt alle 0,4 Minuten.
 - **Browser-Lauf** mit echten Tasten: Etage 1 bis 10 geschafft, 37 Läufe, 6 Tode, nach jeder Etage und einmal mitten im Kampf neu geladen, keine Fehler.
 
