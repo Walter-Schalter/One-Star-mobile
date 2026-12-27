@@ -26,7 +26,7 @@ export const FLOORS: Record<number, FloorDef> = {
   5: { name: 'Der ewige Garten', kind: 'boss', text: 'Besiege den Wächter', need: 1, boss: 'waechter', mix: [{ kind: 'huscher', w: 1 }], alive: [0, 0], elite: 0, size: [30, 28], vaults: 0 },
   6: { name: 'Über den Wolken', kind: 'horde', text: 'Besiege die Horde', need: 15000, mix: [{ kind: 'huscher', w: 14 }, { kind: 'rufer', w: 0.8 }, { kind: 'sprenger', w: 1.2 }, { kind: 'schild', w: 1 }], alive: [40, 165], elite: 0.14, size: [38, 30], vaults: 1 },
   7: { name: 'Saal der Linsen', kind: 'siegel', text: 'Zerbrich die vier Siegel', need: 4, seals: 4, guard: 960, mix: [{ kind: 'huscher', w: 12 }, { kind: 'rufer', w: 0.6 }, { kind: 'werfer', w: 1.4 }, { kind: 'rammer', w: 1 }, { kind: 'schild', w: 0.8 }], alive: [38, 160], elite: 0.16, size: [42, 32], vaults: 2 },
-  8: { name: 'Stille Umlaufbahn', kind: 'jagd', text: 'Bring die sechs Anführer zu Fall', need: 6, leaders: [{ kind: 'rufer', elite: 'riesig' }, { kind: 'rammer', elite: 'brennend' }, { kind: 'werfer', elite: 'flink' }, { kind: 'schild', elite: 'riesig' }, { kind: 'huscher', elite: 'brennend' }, { kind: 'rammer', elite: 'spaltend' }], mix: [{ kind: 'huscher', w: 12 }, { kind: 'schild', w: 1.4 }, { kind: 'rammer', w: 1 }, { kind: 'rufer', w: 0.5 }, { kind: 'sprenger', w: 1.4 }], alive: [40, 165], elite: 0.18, size: [42, 32], vaults: 2 },
+  8: { name: 'Stille Umlaufbahn', kind: 'jagd', text: 'Bring die acht Anführer zu Fall', need: 8, leaders: [{ kind: 'werfer', elite: 'riesig' }, { kind: 'huscher', elite: 'spaltend' }, { kind: 'rufer', elite: 'riesig' }, { kind: 'rammer', elite: 'brennend' }, { kind: 'werfer', elite: 'flink' }, { kind: 'schild', elite: 'riesig' }, { kind: 'huscher', elite: 'brennend' }, { kind: 'rammer', elite: 'spaltend' }], mix: [{ kind: 'huscher', w: 12 }, { kind: 'schild', w: 1.4 }, { kind: 'rammer', w: 1 }, { kind: 'rufer', w: 0.5 }, { kind: 'sprenger', w: 1.4 }], alive: [40, 165], elite: 0.18, size: [42, 32], vaults: 2 },
   9: { name: 'Die letzte Treppe', kind: 'sturm', text: 'Brich zwei Siegel und drei Anführer', need: 5, seals: 2, guard: 420, leaders: [{ kind: 'schild', elite: 'brennend' }, { kind: 'rammer', elite: 'riesig' }, { kind: 'rufer', elite: 'riesig' }], mix: [{ kind: 'huscher', w: 12 }, { kind: 'schild', w: 1 }, { kind: 'werfer', w: 1.2 }, { kind: 'rammer', w: 1 }, { kind: 'sprenger', w: 1.4 }, { kind: 'rufer', w: 0.6 }], alive: [44, 175], elite: 0.2, size: [42, 34], vaults: 1 },
   10: { name: 'Die Spitze', kind: 'boss', text: 'Stelle dich dem Wächter', need: 1, boss: 'spiegel', mix: [{ kind: 'huscher', w: 1 }], alive: [0, 0], elite: 0, size: [32, 30], vaults: 0 },
 }
@@ -49,6 +49,9 @@ export function floorDef(floor: number): FloorDef & { curse?: Curse } {
   const base = FLOORS[[6, 7, 8, 9][(floor - 11 - Math.floor((floor - 11) / 5)) % 4]]
   const curse = CURSES[(floor * 7 + 3) % CURSES.length]
   const d: FloorDef & { curse?: Curse } = { ...base, name: `Nacht ${floor - 10}`, curse, elite: Math.min(0.45, 0.2 + (floor - 10) * 0.01), alive: [40, 160] }
+  // Nachts sind die Gegner zäher, dafür braucht es weniger davon
+  if (d.kind === 'horde') d.need = 10000
+  if (d.guard) d.guard = Math.min(d.guard, 480)
   if (curse.id === 'flut') { d.alive = [90, 240]; if (d.kind === 'horde') d.need = 7000 }
   if (curse.id === 'riesen') d.elite = 0.8
   if (curse.id === 'glut') d.mix = [{ kind: 'huscher', w: 6 }, { kind: 'sprenger', w: 5 }, { kind: 'rammer', w: 0.8 }]

@@ -556,7 +556,7 @@ export class EnemyViews {
       if (this.sId[h] !== e.id || this.sState[h] !== st || this.sStart[h] > time) { this.sId[h] = e.id; this.sState[h] = st; this.sStart[h] = time }
       const a = b.anim.array as Float32Array, f = b.fx.array as Float32Array, o = i * 4
       a[o] = e.phase; a[o + 1] = st; a[o + 2] = time - this.sStart[h]; a[o + 3] = Math.min(1, Math.max(0, e.spawn))
-      f[o] = Math.min(e.elite ? 0.25 : 0.45, Math.max(0, e.flash * 4)); f[o + 1] = e.frozen; f[o + 2] = e.burn; f[o + 3] = e.stun
+      f[o] = Math.min(e.elite ? 0.25 : 0.45, Math.max(0, (e.flash - 0.05) * 7)); // nur ~70 ms f[o + 1] = e.frozen; f[o + 2] = e.burn; f[o + 3] = e.stun
       ;(b.seed.array as Float32Array)[i] = (e.id * 2.39996) % 6.2832
 
       // Kontaktschatten schrumpft mit der Höhe, verschwindet über dem Abgrund

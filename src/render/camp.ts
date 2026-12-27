@@ -1042,6 +1042,53 @@ function paths(b: Builder, r: () => number): void {
   way(20, 7.4, 0); way(9, 13, 0.9); way(31, 13, -0.9); way(31, 21, 0.8); way(13, 21, -0.6)
 }
 
+/** Bricht das gleichförmige Pflaster: helle Wege, Grasflecken, Farbflecken, Teppiche, Blüten und Laub. */
+function groundCover(b: Builder, sp: Spots, r: () => number, floor: (cx: number, cz: number) => boolean): void {
+  b.st = 0
+  const onDeck = (x: number, z: number) => floor(Math.floor(x / 2), Math.floor(z / 2))
+  const flat = (x: number, z: number, rx: number, rz: number, y: number, c: number) => {
+    const g = new THREE.CircleGeometry(1, 14), a = g.attributes.position
+    for (let i = 1; i < a.count; i++) { const k = 0.7 + r() * 0.5; a.setXY(i, a.getX(i) * k, a.getY(i) * k) }
+    a.setXY(a.count - 1, a.getX(1), a.getY(1)) // Rand schließen
+    b.add('stein', g.rotateX(-Math.PI / 2), c, { p: [x, y, z], s: [rx, 1, rz], r: [0, r() * 6, 0] })
+  }
+  // breite helle Sandwege unter den Trittsteinen
+  for (const [tx, tz] of [[20, 7.4], [9, 13], [31, 13], [31, 21], [13, 21]]) {
+    const dx = tx - 20, dz = tz - 16, len = Math.hypot(dx, dz)
+    for (let d = 3.4, i = 0; d < len - 1.5; d += 0.8, i++) flat(20 + (dx / len) * d, 16 + (dz / len) * d, 1.0, 1.0, 0.0015 + (i % 3) * 0.0002, 0xd8bca0)
+  }
+  // Farbflecken im Pflaster
+  for (let i = 0; i < 26; i++) {
+    const x = 5 + r() * 30, z = 6 + r() * 22
+    if (onDeck(x, z) && Math.hypot(x - 20, z - 16) > 4.5) flat(x, z, 0.7 + r(), 0.6 + r() * 0.8, 0.0022 + i * 0.00002, [0x96707c, 0xb89078, 0x7a6a8c, 0xc0a090][i % 4])
+  }
+  // Grasinseln mit Büscheln und Blumen
+  for (const [x, z, s] of [[6, 10.5, 2], [13.5, 9, 1.4], [26, 9.2, 1.6], [34, 17.5, 1.8], [7, 18.5, 1.7], [15.5, 27, 2], [24.5, 26.5, 2.3], [33, 25, 1.6], [26.5, 19.5, 1.1], [14.5, 15.5, 1.1], [22.5, 22, 0.9], [7.5, 25, 1.8]]) {
+    if (!onDeck(x, z)) continue
+    flat(x, z, s, s * 0.7, 0.004, 0x5c7038)
+    flat(x + 0.3, z - 0.1, s * 0.6, s * 0.45, 0.006, 0x74883e)
+    for (let i = 0; i < s * 16; i++) {
+      const a = r() * 6.28, d = Math.sqrt(r()) * s, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d * 0.7
+      b.add('stoff', spike(0.05, 0.16 + r() * 0.2, 3), 0x5a8040, { p: [px, 0.08, pz], r: [(r() - 0.5) * 0.7, 0, (r() - 0.5) * 0.7], sway: (_x, y) => y * 0.06, c2: 0xa0c060 })
+      if (i % 4 === 0) b.add('stoff', ball(0.06, 0.035, 0.06, 6, 4), [0xf4e8f0, 0xf0a8c8, 0xf0d060][i % 3], { p: [px + 0.12, 0.09, pz], glow: 0.12 })
+    }
+  }
+  // Blütenblätter (dicht unterm Baum) und Herbstlaub
+  for (let i = 0; i < 520; i++) {
+    const tree = i < 300, a = r() * 6.28, d = r() * (tree ? 5.5 : 1)
+    const x = tree ? 9 + Math.cos(a) * d : 5 + r() * 30, z = tree ? 13 + Math.sin(a) * d * 0.8 : 6 + r() * 22
+    if (!onDeck(x, z)) continue
+    b.add('stoff', new THREE.CircleGeometry(0.07 + r() * 0.04, 5).rotateX(-Math.PI / 2), tree ? [0xf0a8c4, 0xf8c8d8, 0xd880a8][i % 3] : [0xc86838, 0xd89848, 0x8a9048][i % 3], { p: [x, 0.012 + r() * 0.01, z], r: [0, r() * 6, 0], s: [1, 1, 0.6] })
+  }
+  // Teppiche
+  for (const [x, z, ry, c, c2] of [[16.5, 25, 0.25, 0x8a4470, CLOTH_Y], [27.5, 10.5, -0.35, 0x3c7078, CREAM], [27, 24, 0.15, 0xa04840, CREAM]]) {
+    b.box('stoff', 2.6, 0.025, 1.7, c, [x, 0.018, z], { r: [0, ry, 0] }, 0)
+    b.box('stoff', 2.3, 0.028, 1.4, c2, [x, 0.019, z], { r: [0, ry, 0] }, 0)
+    b.box('stoff', 2.1, 0.031, 1.2, c, [x, 0.02, z], { r: [0, ry, 0] }, 0)
+    b.box('stoff', 0.6, 0.034, 0.6, c2, [x, 0.021, z], { r: [0, ry + 0.785, 0] }, 0)
+  }
+}
+
 function blossomGeo(): THREE.BufferGeometry {
   // ein Büschel aus drei fünfblättrigen Blüten
   const parts: THREE.BufferGeometry[] = []
@@ -1074,7 +1121,8 @@ export class CampView {
   private lampPos = lanternSpots()
   private cleared = -1
   private orbs: THREE.InstancedMesh
-  private fire = new THREE.PointLight(0xff8a38, 30, 13, 1.6)
+  private stars: THREE.Mesh
+  private fire = new THREE.PointLight(0xff8a38, 16, 13, 1.6)
   private forge = new THREE.PointLight(0xff6020, 18, 9, 1.6)
   private catHead = new THREE.Group()
   private catTail = new THREE.Group()
@@ -1100,6 +1148,7 @@ export class CampView {
     decks(b, sp, r)
     rim(b, sp, r, floor)
     paths(b, r)
+    groundCover(b, sp, r, floor)
 
     // Etagen-Laternen: Halter und Gestell fest, der Papierkörper als Instanz
     b.st = ST.tor
@@ -1204,6 +1253,10 @@ export class CampView {
     inst(sp.smoke, new THREE.ShaderMaterial({ vertexShader: MOTE_VERT, fragmentShader: MOTE_FRAG, uniforms: time, defines: { SMOKE: '' }, transparent: true, depthWrite: false })).renderOrder = 3
     inst(sp.flames, add({ vertexShader: FLAME_VERT, fragmentShader: FLAME_FRAG, uniforms: time })).renderOrder = 4
     inst(sp.motes, add({ vertexShader: MOTE_VERT, fragmentShader: MOTE_FRAG, uniforms: time })).renderOrder = 5
+    // Glühwürmchen der ersten Nacht
+    const night: number[][] = []
+    for (let i = 0; i < 140; i++) night.push([4 + r() * 32, 0.4 + r() * 3, 5 + r() * 23, 0, r(), 0.1 + r() * 0.08])
+    this.stars = inst(night, add({ vertexShader: MOTE_VERT, fragmentShader: MOTE_FRAG, uniforms: time }))
     inst(sp.flutter, new THREE.ShaderMaterial({ vertexShader: FLUTTER_VERT, fragmentShader: FLUTTER_FRAG, uniforms: time, side: THREE.DoubleSide }))
 
     // Goldring unter der Station, bei der der Held steht
@@ -1212,7 +1265,7 @@ export class CampView {
     this.ring.visible = false
     this.root.add(this.ring)
 
-    this.fire.position.set(13, 1.5, 21.3)
+    this.fire.position.set(13, 2.3, 21.3)
     this.forge.position.set(30.8, 1.5, 13.4)
     this.root.add(this.fire, this.forge)
     this.root.visible = false
@@ -1231,11 +1284,31 @@ export class CampView {
     }
     this.lamps.instanceColor!.needsUpdate = true
     this.lampGlow.instanceColor!.needsUpdate = true
+    this.stars.visible = n >= 10
   }
 
   show(on: boolean, o?: { cleared: number }): void {
     this.root.visible = on
     if (o) this.setCleared(o.cleared)
+    if (on && this.cleared >= 10) this.nightfall()
+  }
+
+  /** Nach dem Ende ist es Nacht. Die Umgebung setzt bei jedem Neubau ihr Licht selbst zurück, darum kein Rückweg. */
+  private nightfall(): void {
+    const scene = this.root.parent as THREE.Scene
+    scene.traverse((o) => {
+      if (o instanceof THREE.HemisphereLight) { o.color.set(0x5868b8); o.groundColor.set(0x3c2c50); o.intensity = 1.15 }
+      else if (o instanceof THREE.DirectionalLight) {
+        if (o.castShadow) { o.color.set(0x9ab4ff); o.intensity = 1.9 } else { o.color.set(0x5060c0); o.intensity = 0.4 }
+      }
+      const u = ((o as THREE.Mesh).material as THREE.ShaderMaterial | undefined)?.uniforms
+      if (!u) return
+      if (u.uStars) { u.uStars.value = 1; u.uTop.value.set(0x060818); u.uHorizon.value.set(0x26285c); u.uLow.value.set(0x10142e); u.uSun.value.set(0x304080) }
+      if (u.uEdge) { u.uLit.value.set(0x5464b0); u.uShade.value.set(0x1a1e48); u.uFar.value.set(0x0e1230) }
+      if (u.uHaze) { u.uHaze.value.set(0x0e1230); u.uLow?.value.set(0x182448); u.uMid?.value.set(0x223058); u.uHigh?.value.set(0x2c2c50); u.uWater?.value.set(0x7090e0); u.uLights.value = 1.4 }
+    })
+    scene.fog?.color.set(0x1e2450)
+    ;(scene.background as THREE.Color | null)?.set(0x10142e)
   }
 
   sync(time: number, dt: number, near: StationId | null): void {
@@ -1258,7 +1331,7 @@ export class CampView {
     this.ring.scale.setScalar((near ? SPOT[near].ring : this.ring.scale.x) * (0.8 + 0.2 * Math.min(1, a.value)))
 
     const flick = Math.sin(time * 11) * 0.09 + Math.sin(time * 23 + 1) * 0.06 + Math.sin(time * 5) * 0.05
-    this.fire.intensity = 30 * (1 + flick) * (1 + w[5] * 0.35)
+    this.fire.intensity = 16 * (1 + flick) * (1 + w[5] * 0.35)
     this.forge.intensity = 18 * (1 - flick + 0.8 * Math.pow(Math.max(0, Math.sin(time * 3.1)), 12)) * (1 + w[3] * 0.35)
 
     // Lichtknoten kreisen, beim Baum schneller und weiter

@@ -887,7 +887,7 @@ export class BossViews {
     u.uTime.value = time
     u.aAnim.value.set(0, 0, 0, clamp01(e.spawn))
     // gedämpft: Bosse werden dauernd getroffen und sollen lesbar bleiben
-    u.aFx.value.set(Math.min(0.14, Math.max(0, e.flash * 1.6)), e.frozen, 0, 0)
+    u.aFx.value.set(Math.min(0.12, Math.max(0, (e.flash - 0.05) * 2.5)), e.frozen, 0, 0)
     if (e.burn > 0) u.uTint.value.set(1, 0.36, 0.05, 0.17 + Math.sin(time * 13) * 0.05)
     else u.uTint.value.set(0.35, 0.65, 1, e.chill > 0 ? 0.22 : 0)
     u.uGlowMul.value = 1 + (e.bossPhase - 1) * 0.12

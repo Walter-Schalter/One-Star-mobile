@@ -112,6 +112,7 @@ export class Overlay {
   private readonly kette = { t: 99, n: 0, neu: false, zahl: leinwand(), wort: leinwand() }
   private readonly scharf = { t: 99, neu: false, bild: leinwand() }
   private weh = 0
+  private bossT = 0 // >0: Bosskampf läuft, Kombo-Name klein an die Seite
   private held: { x: number; z: number } | null = null
   private readonly h0 = { x: 0, y: 0, visible: false }
   private readonly h1 = { x: 0, y: 0, visible: false }
@@ -146,6 +147,7 @@ export class Overlay {
     this.proZiel.clear()
     this.groesste.fill(0)
     this.kombo.t = this.kette.t = this.scharf.t = 99
+    this.bossT = 0
     this.kette.n = 0
     this.weh = 0
     this.held = null
@@ -198,6 +200,7 @@ export class Overlay {
         z.neu = true
         break
       }
+      case 'bossAttack': case 'bossPhase': this.bossT = 10; break
       case 'combo': {
         const def = COMBOS[ev.id]
         const k = this.kombo
@@ -252,6 +255,7 @@ export class Overlay {
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
     this.drawWeh(dt, w, h)
     this.drawZahlen(dt, project)
+    this.bossT -= dt
     this.drawKombo(dt, w, h)
     this.drawKette(dt, w, h)
     this.drawScharf(dt, w, h)
@@ -299,7 +303,7 @@ export class Overlay {
     this.belege(110 * s, 100 * s, 210 * s, 190 * s)
     this.belege(this.breite / 2, this.hoehe - 80 * s, 500 * s, 190 * s)
     if (this.kette.t <= 2.5 && this.kette.n >= 2) this.belege(this.breite - 95 * s, this.hoehe * 0.34 + 20 * s, 200 * s, 150 * s)
-    if (this.kombo.t <= 1.7) this.belege(this.breite / 2, this.hoehe * 0.17 + 14 * s, this.kombo.titel.w, 130 * s)
+    if (this.kombo.t <= 1.7) { const [kx, ky, m] = this.komboOrt(this.breite, this.hoehe); this.belege(kx, ky + 14 * s * m, this.kombo.titel.w * m, 130 * s * m) }
 
     // altern, Größte der letzten 3 s merken (je Sekunde ein Fach)
     this.uhr += dt
@@ -366,6 +370,12 @@ export class Overlay {
     return false
   }
 
+  /** Mitte und Größe des Kombo-Namens */
+  private komboOrt(w: number, h: number): [number, number, number] {
+    if (this.bossT <= 0) return [w / 2, h * 0.17, 1]
+    return [Math.max(w * 0.17, this.kombo.titel.w * 0.28 + 12), h * 0.37, 0.5]
+  }
+
   private drawKombo(dt: number, w: number, h: number): void {
     const k = this.kombo
     if (k.t > 1.7) return
@@ -380,7 +390,10 @@ export class Overlay {
     const rein = Math.min(1, t / 0.18)
     const sc = 1 + (1 - rein) * 1.3 + Math.max(0, t - 0.18) * 0.04
     const alpha = Math.min(1, rein * 1.5) * (t > 1.3 ? Math.max(0, 1 - (t - 1.3) / 0.4) : 1)
-    const cx = w / 2, cy = h * 0.17
+    const [ox, oy, m] = this.komboOrt(w, h)
+    g.save()
+    g.translate(ox, oy); g.scale(m, m)
+    const cx = 0, cy = 0
     g.globalAlpha = alpha
     // schräge Farbstreifen hinter dem Namen
     const bw = k.titel.w * 0.62 * Math.min(1, t / 0.22)
@@ -398,6 +411,7 @@ export class Overlay {
     }
     this.blit(k.titel, cx, cy, sc, -0.05)
     this.blit(k.zeile, cx, cy + 56 * s, 1, -0.05)
+    g.restore()
     g.globalAlpha = 1
   }
 

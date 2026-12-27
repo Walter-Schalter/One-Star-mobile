@@ -324,7 +324,17 @@ void main() {
   col = mix(col, mix(vC1.rgb * 1.6, vC0.rgb * 1.5, blink), rand); a = max(a, rand);
   float kontur = ab(0.0, sd) * (1.0 - ab(0.11, sd));
   col = mix(col, vec3(0.03, 0.0, 0.015), kontur); a = max(a, kontur * 0.85);
-  if (uNurRand > 0.5) a = max(rand, max(kontur * 0.9, front * 0.6));
+  if (vC1.g < vC1.r * 0.3) {   // Gegner: dunkler Unterleger (dämpft eigene Effekte darunter), klarer heller Rand
+    float unter = innen * (1.0 - max(voll, max(front, rand)));
+    col = mix(col, col * 0.3, unter * (1.0 - streif * 0.6));
+    a = max(a, unter * 0.55);
+    float hell = ab(-0.06, sd) * innen;
+    col = mix(col, vC0.rgb * 1.8, hell); a = max(a, hell);
+    float dunkel = ab(-0.24, sd) * (1.0 - ab(-0.13, sd));
+    col = mix(col, vec3(0.03, 0.0, 0.015), dunkel); a = max(a, dunkel * 0.85);
+    // Ebene über den Effekten: nur Ränder, damit Figuren darin lesbar bleiben
+    if (uNurRand > 0.5) a = max(max(rand, dunkel * 0.8), max(kontur * 0.9, front * 0.6));
+  } else if (uNurRand > 0.5) a = max(rand, max(kontur * 0.9, front * 0.6));
   gSchutz = 1.0;
   aus(col, a * vC0.a * boden(), 0.92);
 }`
@@ -2105,7 +2115,7 @@ export class Vfx {
       const y = (g.hostile ? 0.072 : 0.062) + (g.id % 5) * 0.0004
       const type = TELE_SHAPE[g.shape]
       const seed = hash(g.id)
-      const top = g.hostile ? fade * 0.9 : 0
+      const top = g.hostile ? fade : 0
       if (g.shape === 'linie') {
         const dx = g.x2 - g.x, dz = g.z2 - g.z, half = Math.hypot(dx, dz) / 2, wh = Math.max(0.2, g.r / 2)
         const a = Math.atan2(dz, dx)

@@ -529,17 +529,17 @@ function edgeStone(r: () => number): THREE.BufferGeometry {
   // Fundament in Lagen, nach unten dunkler
   const tones = [0xa08c90, 0x8c7a88, 0x786a82, 0x665a7a, 0x564c70, 0x484066]
   let y = -0.58
-  for (let row = 0; row < 12; row++) {
+  for (let row = 0; row < 5; row++) {
     const h = 0.55 + row * 0.09, cut = row % 2 ? 0 : 0.45
     for (const [z0, z1] of [[-1, cut], [cut, 1]]) {
-      const x1 = 1.0 + (r() - 0.5) * 0.07 + (row > 8 ? 0.25 : 0)
+      const x1 = 1.0 + (r() - 0.5) * 0.07 + (row > 3 ? 0.25 : 0)
       if (row < 2) b.box(0.3, x1, y - h + 0.03, y, z0 + 0.015, z1 - 0.015, tones[row >> 1], 0.06)
       else b.add(new THREE.BoxGeometry(x1 - 0.3, h - 0.03, z1 - z0 - 0.03), tones[Math.min(5, row >> 1)], mat((0.3 + x1) / 2, y - h / 2, (z0 + z1) / 2))
     }
     y -= h
   }
   b.box(0.5, 1.22, -3.5, -3.2, -1, 1, STONE_DARK, 0.06)
-  b.box(0.9, 1.2, -9, -0.6, -0.22, 0.22, 0x7a6880, 0.07)
+  b.box(0.9, 1.2, -4.6, -0.6, -0.22, 0.22, 0x7a6880, 0.07)
   return b.done()
 }
 function edgeWood(): THREE.BufferGeometry {
@@ -1147,7 +1147,7 @@ varying vec3 vW;
 void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`
 const CLOUD_FRAG = /* glsl */ `
 uniform vec3 uLit, uShade, uFar;
-uniform float uTime, uSolid, uScale;
+uniform float uTime, uSolid, uScale, uEdge;
 uniform vec2 uCenter;
 varying vec3 vW;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -1160,7 +1160,7 @@ void main() {
   vec2 p = vW.xz * uScale + vec2(uTime * 0.012, uTime * 0.004);
   float n = fbm(p + fbm(p * 1.7) * 0.8);
   float lit = clamp((n - fbm(p + vec2(-0.16, 0.08) + fbm(p * 1.7) * 0.8)) * 3.5 + 0.45, 0.0, 1.0);
-  float cloud = smoothstep(0.52, 0.72, n);
+  float cloud = smoothstep(uEdge, uEdge + 0.16, n);
   vec3 c = mix(uShade, uLit, lit);
   float far = smoothstep(30.0, 150.0, length(vW.xz - uCenter));
   gl_FragColor = vec4(mix(c, uFar, far), cloud * uSolid * (1.0 - far));
@@ -1347,6 +1347,8 @@ export class Environment {
     if (this.beams) this.beams.visible = q
     if (this.petalsAir) (this.petalsAir.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.floor(200 * k)
     for (const c of this.cloudMeshes) if (c.userData.wisp) c.visible = this.quality !== 'niedrig'
+    // Landschaft: auf niedrig ohne Furchen und Wasserglitzer
+    this.root.traverse((o) => { const u = ((o as THREE.Mesh).material as THREE.ShaderMaterial | undefined)?.uniforms?.uDetail; if (u) u.value = q ? 1 : 0 })
   }
 
   /** Material-Erweiterung: Welt-UV, Wind, Kappen vor dem Helden, Gebrauchsspuren, Aufhelllicht, Abgrund-Dunst. */
@@ -1824,7 +1826,7 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
     this.buildGlows(glows, glowColor, glowOwner)
     for (const b of batches) b.create(this.root)
     this.buildScorch()
-    this.buildSky()
+    this.buildSky(floor)
     this.buildBeyond(seed, floor)
 
     const chunk = new Builder().add(rock(rng(5), 1), 0xffffff).done()
@@ -1850,7 +1852,7 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
       if (this.cellAt(cx, cz + 1) === VOID) rim.push((cx + 0.5) * CELL, (cz + 1) * CELL, 0, 1)
     }
     if (box.x1 < 0) return
-    this.root.add(buildLandscape(seed % 3, floor, this.theme.land, this.theme.sunDir, box))
+    this.root.add(buildLandscape(seed % 3, floor, this.theme.land, this.theme.sunDir, box, this.u.uTime))
 
     // schräge Lichtbahnen über dem Abgrund, nie über der Spielfläche
     const r = rng(seed + 55), n = 14
@@ -2157,7 +2159,7 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
     this.root.add(this.scorchMesh)
   }
 
-  private buildSky(): void {
+  private buildSky(floor: number): void {
     const t = this.theme
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 16), new THREE.ShaderMaterial({
       vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false,
@@ -2169,11 +2171,11 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
     this.sky.renderOrder = -10
     this.sky.frustumCulled = false
     this.root.add(this.sky)
-    const layer = (y: number, opacity: number, scale: number, wisp: boolean) => {
+    const layer = (y: number, opacity: number, scale: number, wisp: boolean, edge = 0.52) => {
       const m = new THREE.ShaderMaterial({
         vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG, transparent: true, depthWrite: false,
         uniforms: {
-          uTime: this.u.uTime, uSolid: { value: opacity }, uScale: { value: scale }, uCenter: { value: new THREE.Vector2() },
+          uTime: this.u.uTime, uEdge: { value: edge }, uSolid: { value: opacity }, uScale: { value: scale }, uCenter: { value: new THREE.Vector2() },
           uLit: { value: new THREE.Color(t.cloudLit) }, uShade: { value: new THREE.Color(t.cloudShade) },
           uFar: { value: new THREE.Color(t.land.haze) },
         },
@@ -2185,8 +2187,10 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
       this.clouds.push(m); this.cloudMeshes.push(mesh)
       this.root.add(mesh)
     }
-    layer(-28, 0.7, 0.032, false)
-    layer(-13, 0.3, 0.06, true)
+    // unten wenige Wolken, mit jeder Etage mehr; ab der Sternwarte liegt eine Decke mit Lücken unter uns
+    const high = floor >= 6
+    layer(-24, high ? 0.85 : 0.5, 0.035, false, high ? 0.43 : 0.62 - floor * 0.02)
+    layer(-13, high ? 0.25 : 0.12 + floor * 0.02, 0.06, true, 0.55)
   }
 
   update(dt: number, time: number, focusX: number, focusZ: number, camera: THREE.Camera): void {

@@ -493,7 +493,7 @@ export class HeroView {
   }
 
   /** Kurzes Aufblitzen/Aufleuchten. */
-  flash(kind: HeroFlash = 'treffer', dur = kind === 'treffer' ? 0.14 : 0.5): void {
+  flash(kind: HeroFlash = 'treffer', dur = kind === 'treffer' ? 0.09 : 0.5): void {
     this.flashColor.setHex(kind === 'heil' ? 0x60ff90 : kind === 'stufe' ? 0xffd860 : kind === 'bereit' ? 0x60e8ff : 0xffffff)
     this.flashT = this.flashDur = dur
   }
@@ -691,7 +691,7 @@ export class HeroView {
     this.flashT = Math.max(0, this.flashT - dt)
     const fl = this.flashT / this.flashDur
     const white = this.flashColor.r > 0.99 && this.flashColor.g > 0.99 && this.flashColor.b > 0.99
-    u.aFx.value.x = white ? fl : 0
+    u.aFx.value.x = white ? fl * 0.45 : 0
     const av = clamp01(this.size - 1)
     if (!white && fl > 0) u.uTint.value.set(this.flashColor.r, this.flashColor.g, this.flashColor.b, fl * 0.7)
     else u.uTint.value.set(1, 0.55, 0.12, av * (0.32 + 0.08 * Math.sin(time * 9)))

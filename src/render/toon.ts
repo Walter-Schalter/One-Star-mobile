@@ -155,7 +155,9 @@ export function makeToon(o: ToonOpts = {}): ToonSet {
           if (vSpawn < 0.999) totalEmissiveRadiance += vec3(0.9, 0.35, 1.6) * (1.0 - vSpawn);
         }`)
       .replace('#include <opaque_fragment>', /* glsl */`
-        outgoingLight = mix(outgoingLight, vec3(1.9, 1.8, 1.65), clamp(vFx.x, 0.0, 1.0) * 0.68);
+        // Nahe Feuer und Lampen dürfen Figuren nicht überbelichten
+        outgoingLight = min(outgoingLight, diffuseColor.rgb * 1.5 + totalEmissiveRadiance);
+        outgoingLight = mix(outgoingLight, vec3(1.25, 1.18, 1.05), clamp(vFx.x, 0.0, 1.0) * 0.68 * (1.0 - step(0.8, vGlow))); // Augen bleiben
         #include <opaque_fragment>`)
   }
   mat.customProgramCacheKey = () => key + '-m'
@@ -190,7 +192,7 @@ export function makeToon(o: ToonOpts = {}): ToonSet {
         if (vFx.y > 0.001) outgoingLight = vec3(0.35, 0.75, 1.15);
         if (vFx.z > 0.001) outgoingLight = vec3(3.2, 0.95, 0.06) * (0.75 + 0.25 * sin(uTime * 15.0 + vH * 11.0));
         if (vFx.w > 0.001) outgoingLight = mix(outgoingLight, vec3(1.6, 1.2, 0.2), 0.5 + 0.5 * sin(uTime * 12.0));
-        outgoingLight = mix(outgoingLight, vec3(2.0), clamp(vFx.x, 0.0, 1.0));
+        outgoingLight = mix(outgoingLight, vec3(0.9, 0.5, 0.3), clamp(vFx.x, 0.0, 1.0) * 0.5); // Umriss bleibt: Form erkennbar
         #include <opaque_fragment>`)
   }
   outline.customProgramCacheKey = () => key + '-o'

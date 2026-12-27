@@ -3,7 +3,7 @@ import * as THREE from 'three'
 
 const N = 129 // Stützpunkte je Seite
 const SIZE = 440 // Meter
-const RELIEF = 34
+const RELIEF = 16
 
 function rng(seed: number): () => number {
   let a = seed >>> 0
@@ -15,13 +15,13 @@ function rng(seed: number): () => number {
   }
 }
 
-let cached: { seed: number; h: Float32Array; wet: Float32Array } | null = null
+let cached: { seed: number; h: Float32Array } | null = null
 
-/** Höhenfeld 0..1 mit Tropfen-Erosion. wet = wie viel Wasser durchfloss (Flussläufe). */
-function heightfield(seed: number): { seed: number; h: Float32Array; wet: Float32Array } {
+/** Höhenfeld 0..1 mit Tropfen-Erosion. */
+function heightfield(seed: number): { seed: number; h: Float32Array } {
   if (cached?.seed === seed) return cached
   const r = rng(seed * 31 + 5)
-  const h = new Float32Array(N * N), wet = new Float32Array(N * N)
+  const h = new Float32Array(N * N)
   // Grundform: Grat-Rauschen, in der Mitte ein Tal, außen Gebirge
   const lat = new Float32Array(64 * 64)
   for (let i = 0; i < lat.length; i++) lat[i] = r()
@@ -70,12 +70,11 @@ function heightfield(seed: number): { seed: number; h: Float32Array; wet: Float3
       }
       h[i] += amount * (1 - u) * (1 - v); h[i + 1] += amount * u * (1 - v)
       h[i + N] += amount * (1 - u) * v; h[i + N + 1] += amount * u * v
-      wet[i] += water
       speed = Math.sqrt(Math.max(0, speed * speed - diff * 9))
       water *= 0.96
     }
   }
-  return (cached = { seed, h, wet })
+  return (cached = { seed, h })
 }
 
 export interface LandStyle {
@@ -87,52 +86,105 @@ export interface LandStyle {
 
 const VERT = /* glsl */ `
 attribute vec3 color;
-attribute float glow;
+attribute vec2 info; // Höhe 0..1, Fensterlicht (nur Turm)
 varying vec3 vC, vW;
-varying float vG;
+varying vec2 vI;
 void main() {
-  vC = color; vG = glow;
+  vC = color; vI = info;
   vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`
+// Turm: nur Dunst und Fenster. LAND: Felder, Wald, Fluss, Seen und Dörfer je Pixel.
 const FRAG = /* glsl */ `
-uniform vec3 uHaze;
-uniform float uAmount;
-uniform vec2 uCenter;
+uniform vec3 uHaze, uLow, uMid, uHigh, uWater, uSun;
+uniform float uAmount, uTime, uLights, uDetail;
 varying vec3 vC, vW;
-varying float vG;
+varying vec2 vI;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
 void main() {
-  float far = smoothstep(40.0, 210.0, length(vW.xz - uCenter));
-  float k = mix(uAmount, 0.96, far);
-  vec3 c = mix(vC, uHaze, k);
-  // Dörfer: einzelne kleine Lichter, wo die Maske gesetzt ist
-  vec2 cell = floor(vW.xz / 2.4);
-  float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
-  float dot_ = smoothstep(0.42, 0.18, length(fract(vW.xz / 2.4) - 0.5)) * step(0.9, h);
-  c += vec3(1.0, 0.62, 0.25) * dot_ * smoothstep(0.05, 0.5, vG) * (1.0 - far) * 2.4;
+  vec3 c;
+  float light = 0.0;
+#ifdef LAND
+  vec2 p = vW.xz;
+  vec2 q = p + vec2(noise(p * 0.045), noise(p * 0.045 + 31.7)) * 14.0;
+  // Flickenteppich aus Feldern mit Furchen und Hecken
+  vec2 g = q / vec2(9.0, 7.0); g.x += 0.5 * mod(floor(g.y), 2.0);
+  vec2 id = floor(g), f = fract(g);
+  float k = hash(id);
+  vec3 field = k < 0.3 ? uLow : k < 0.55 ? uMid : k < 0.78 ? mix(uMid, uSun, 0.55) : mix(uLow, uHigh, 0.6);
+  field *= 0.8 + 0.4 * hash(id + 7.0);
+  field *= 1.0 + 0.14 * sin((hash(id + 3.0) < 0.5 ? q.x : q.y) * 3.4) * uDetail;
+  vec2 e = min(f, 1.0 - f) * vec2(9.0, 7.0);
+  field *= mix(0.55, 1.0, smoothstep(0.15, 0.7, min(e.x, e.y)));
+  // Wälder: dunkle, körnige Flecken
+  float wood = smoothstep(0.54, 0.62, noise(q * 0.055 + 11.0) + (noise(p * 0.7) - 0.5) * 0.3);
+  vec3 tree = uLow * (0.25 + 0.4 * smoothstep(0.3, 0.75, noise(p * 1.1)));
+  c = mix(field, tree, wood) * vC;
+  // Berge aus dem Höhenfeld
+  c = mix(c, uHigh * vC, smoothstep(0.45, 0.75, vI.x));
+  // Wege
+  float road = smoothstep(0.012, 0.004, abs(noise(q * 0.021 + 57.0) - 0.5));
+  c = mix(c, uSun * 0.3, road * 0.45);
+  // Fluss (gewundene Linie) und Seen, mit Glanz
+  float low = 1.0 - smoothstep(0.45, 0.65, vI.x);
+  float rv = abs(noise(q * 0.016) * 0.75 + noise(q * 0.04 + 5.0) * 0.25 - 0.5);
+  float lake = noise(q * 0.028 + 23.0);
+  float water = max(1.0 - smoothstep(0.017, 0.026, rv), smoothstep(0.72, 0.74, lake)) * low;
+  float bank = max(1.0 - smoothstep(0.026, 0.042, rv), smoothstep(0.69, 0.72, lake)) * low;
+  c *= 1.0 - bank * 0.4;
+  float shine = noise(p * 0.06 + uTime * 0.04);
+  vec3 wc = mix(uLow * 0.5, uWater, 0.12 + 0.35 * shine * shine);
+  wc += uWater * smoothstep(0.66, 0.92, noise(p * vec2(0.7, 2.2) + vec2(uTime * 0.6, 0.0))) * smoothstep(0.4, 0.7, shine) * 1.5 * uDetail;
+  c = mix(c, wc, water);
+  // Dörfer: Häufchen kleiner Dächer und Lichter
+  float town = smoothstep(0.6, 0.7, noise(p * 0.038 + 71.0)) * (1.0 - water) * low;
+  vec2 cell = floor(q / 2.2), cf = fract(q / 2.2) - 0.5;
+  float h = hash(cell);
+  cf += (vec2(hash(cell + 3.0), hash(cell + 9.0)) - 0.5) * 0.35;
+  float house = step(0.66, h) * step(max(abs(cf.x), abs(cf.y)), 0.3) * town;
+  c = mix(c, uHigh * (cf.y < 0.0 ? 1.25 : 0.6), house);
+  float d = length(cf);
+  light = step(0.86, h) * town * (smoothstep(0.17, 0.05, d) * 1.5 + smoothstep(0.8, 0.0, d) * 0.2) * uLights;
+  light *= 0.85 + 0.15 * sin(uTime * 2.0 + h * 40.0);
+  c *= 0.8; // ruhiger als das Spielfeld
+#else
+  c = vC;
+  light = vI.y * step(0.9, 1.0 - hash(floor(vW.xz * 0.5))) * 2.0;
+#endif
+  float far = smoothstep(75.0, 230.0, distance(vW, cameraPosition));
+  c = mix(c, uHaze, mix(uAmount, 0.93, far));
+  c += vec3(1.0, 0.58, 0.2) * light * (1.0 - far) * 1.3;
   gl_FragColor = vec4(c, 1.0);
 }`
 
 /** Landschaft und Turmschaft. footprint = Ausdehnung der Plattform in Metern. */
 export function buildLandscape(
   seed: number, floor: number, style: LandStyle, sunDir: [number, number, number],
-  footprint: { x0: number; z0: number; x1: number; z1: number },
+  footprint: { x0: number; z0: number; x1: number; z1: number }, uTime: { value: number },
 ): THREE.Group {
-  const { h, wet } = heightfield(seed)
+  const { h } = heightfield(seed)
   const cx = (footprint.x0 + footprint.x1) / 2, cz = (footprint.z0 + footprint.z1) / 2
   // je Etage tiefer und dunstiger
-  const baseY = -(46 + Math.min(floor, 16) * 4)
-  const amount = Math.min(0.42, 0.06 + floor * 0.022)
+  const baseY = -(30 + Math.min(floor, 12) * 4.5)
+  const amount = Math.min(0.4, 0.06 + floor * 0.028)
   const group = new THREE.Group()
-  const material = () => new THREE.ShaderMaterial({
-    vertexShader: VERT, fragmentShader: FRAG,
-    uniforms: { uHaze: { value: new THREE.Color(style.haze) }, uAmount: { value: amount }, uCenter: { value: new THREE.Vector2(cx, cz) } },
+  const material = (land: boolean) => new THREE.ShaderMaterial({
+    vertexShader: VERT, fragmentShader: FRAG, defines: land ? { LAND: '' } : {},
+    uniforms: {
+      uHaze: { value: new THREE.Color(style.haze) }, uAmount: { value: amount }, uTime, uDetail: { value: 1 },
+      uLow: { value: new THREE.Color(style.low) }, uMid: { value: new THREE.Color(style.mid) }, uHigh: { value: new THREE.Color(style.high) },
+      uWater: { value: new THREE.Color(style.water) }, uSun: { value: new THREE.Color(style.sun) }, uLights: { value: Math.max(0.7, style.lights) },
+    },
   })
 
-  const pos = new Float32Array(N * N * 3), col = new Float32Array(N * N * 3), glow = new Float32Array(N * N)
+  const pos = new Float32Array(N * N * 3), col = new Float32Array(N * N * 3), info = new Float32Array(N * N * 2)
   const step = SIZE / (N - 1)
   const sun = new THREE.Vector3(...sunDir).normalize(), n = new THREE.Vector3()
-  const c = new THREE.Color(), tmp = new THREE.Color()
+  const tmp = new THREE.Color()
   const sunC = new THREE.Color(style.sun), shade = new THREE.Color(style.shade)
   const r = rng(seed + 91)
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -143,20 +195,13 @@ export function buildLandscape(
     const l = h[j * N + Math.max(0, i - 1)], rr = h[j * N + Math.min(N - 1, i + 1)]
     const u = h[Math.max(0, j - 1) * N + i], d = h[Math.min(N - 1, j + 1) * N + i]
     n.set((l - rr) * RELIEF, 2 * step, (u - d) * RELIEF).normalize()
-    c.set(style.low).lerp(tmp.set(style.mid), THREE.MathUtils.smoothstep(v, 0.14, 0.34))
-    c.lerp(tmp.set(style.high), THREE.MathUtils.smoothstep(1 - n.y, 0.16, 0.38))
-    c.lerp(tmp.set(style.peak), THREE.MathUtils.smoothstep(v, 0.55, 0.8) * THREE.MathUtils.smoothstep(n.y, 0.6, 0.85))
-    // Wälder als Tupfen
-    if (v < 0.45 && n.y > 0.8 && Math.sin(i * 0.31) * Math.sin(j * 0.27) + r() * 0.8 > 0.55) c.multiplyScalar(0.55 + r() * 0.3)
-    const river = THREE.MathUtils.smoothstep(wet[k], 38, 80) * THREE.MathUtils.smoothstep(n.y, 0.75, 0.95)
-    c.lerp(tmp.set(style.water), river)
     // Licht fest einbacken (Grate hell, Täler dunkel)
     const lit = THREE.MathUtils.clamp(n.dot(sun) * 1.5 - 0.25, 0, 1)
     const ao = THREE.MathUtils.clamp(0.8 + (v * 4 - (l + rr + u + d)) * 3.5, 0.45, 1.25)
     tmp.copy(shade).lerp(sunC, lit)
-    c.multiply(tmp).multiplyScalar(ao)
-    col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b
-    if (style.lights && v < 0.4 && n.y > 0.85 && r() < 0.09 && Math.sin(i * 0.17 + 2) * Math.sin(j * 0.13) > 0.2) glow[k] = style.lights
+    tmp.multiplyScalar(ao * 1.15)
+    col[k * 3] = tmp.r; col[k * 3 + 1] = tmp.g; col[k * 3 + 2] = tmp.b
+    info[k * 2] = v
   }
   const idx = new Uint32Array((N - 1) * (N - 1) * 6)
   let o = 0
@@ -168,31 +213,32 @@ export function buildLandscape(
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
   g.setAttribute('color', new THREE.BufferAttribute(col, 3))
-  g.setAttribute('glow', new THREE.BufferAttribute(glow, 1))
+  g.setAttribute('info', new THREE.BufferAttribute(info, 2))
   g.setIndex(new THREE.BufferAttribute(idx, 1))
   g.computeBoundingSphere()
-  group.add(new THREE.Mesh(g, material()))
+  group.add(new THREE.Mesh(g, material(true)))
 
-  group.add(new THREE.Mesh(shaft(footprint, baseY, style, sun, r), material()))
+  group.add(new THREE.Mesh(shaft(footprint, baseY, style, sun, r), material(false)))
   return group
 }
 
 /** Turmschaft: abgeschrägtes Achteck mit Gesimsen und Fensterreihen, läuft in die Tiefe. */
 function shaft(f: { x0: number; z0: number; x1: number; z1: number }, baseY: number, style: LandStyle, sun: THREE.Vector3, r: () => number): THREE.BufferGeometry {
-  const pos: number[] = [], col: number[] = [], glow: number[] = []
+  const pos: number[] = [], col: number[] = [], info: number[] = []
   const wall = new THREE.Color(), c = new THREE.Color(), haze = new THREE.Color(style.haze)
   const quad = (p: number[][], color: THREE.Color, g = 0) => {
-    for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...p[i]); col.push(color.r, color.g, color.b); glow.push(g) }
+    for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...p[i]); col.push(color.r, color.g, color.b); info.push(0, g) }
   }
   const ring = (inset: number): [number, number][] => {
     const x0 = f.x0 + inset, x1 = f.x1 - inset, z0 = f.z0 + inset, z1 = f.z1 - inset, k = Math.max(3, 11 - inset)
     return [[x0 + k, z0], [x1 - k, z0], [x1, z0 + k], [x1, z1 - k], [x1 - k, z1], [x0 + k, z1], [x0, z1 - k], [x0, z0 + k]]
   }
   // Stockwerke: je eines ein Band Wand mit Fenstern und ein vorstehendes Gesims
+  const slim = Math.max(8.5, Math.min(f.x1 - f.x0, f.z1 - f.z0) * 0.32)
   const top = -5, levels = Math.ceil((top - baseY) / 11)
   for (let level = 0; level < levels; level++) {
     const y1 = top - level * 11, y0 = y1 - 11
-    const inset = 8.5 - level * 0.3, pts = ring(inset), out = ring(inset - 0.9)
+    const inset = slim - level * 0.3, pts = ring(inset), out = ring(inset - 0.9)
     const fade = Math.min(0.8, (level / levels) * 0.9)
     for (let s = 0; s < 8; s++) {
       const [ax, az] = pts[s], [bx, bz] = pts[(s + 1) % 8]
@@ -219,7 +265,7 @@ function shaft(f: { x0: number; z0: number; x1: number; z1: number }, baseY: num
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
   // Reihenfolge der Dreiecke zeigt nach außen
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
-  g.setAttribute('glow', new THREE.Float32BufferAttribute(glow, 1))
+  g.setAttribute('info', new THREE.Float32BufferAttribute(info, 2))
   g.computeBoundingSphere()
   return g
 }
