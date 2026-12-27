@@ -357,7 +357,7 @@ export class World {
       dir: Math.atan2(this.hero.z - z, this.hero.x - x), r: d.r * scale, scale, hp, maxHp: hp,
       dmg: d.dmg * (q ? q.dmg : 1), speed: d.speed * (q ? q.speed : 1) * this.rng.range(0.88, 1.12), spawn: 0,
       burn: 0, burnDmg: 0, frozen: 0, chill: 0, stun: 0, shielded: 0, held: 0, state: 'lauf', t: 0, tx: 0, tz: 0,
-      los: true, losT: 0, flash: 0, phase: this.rng.range(0, 6.28), bossPhase: 1, attack: '', dead: false, cdA: this.rng.range(0.5, 2.5), cdB: 0,
+      los: true, losT: 0, flash: 0, dotSum: 0, dotN: 0, phase: this.rng.range(0, 6.28), bossPhase: 1, attack: '', dead: false, cdA: this.rng.range(0.5, 2.5), cdB: 0,
     }
     this.enemies.push(e)
     this.dir.spawned++
@@ -426,7 +426,12 @@ export class World {
     if (!o.dot) e.flash = 0.12
     if (o.knock) this.push(e, fx, fz, o.knock)
     const kill = e.hp <= 0
-    this.emit({ e: 'hit', x: e.x, z: e.z, y: e.y + e.scale * 1.2, dmg, crit, element, kill, big: !!o.big || crit, id: e.id })
+    if (o.dot) { e.dotSum += dmg; e.dotN++ }
+    // Schaden über Zeit nur jede dritte Teilwunde anzeigen, sonst ertrinkt das Bild in kleinen Zahlen
+    if (!o.dot || (e.dotN >= 3 && !kill)) {
+      this.emit({ e: 'hit', x: e.x, z: e.z, y: e.y + e.scale * 1.2, dmg: o.dot ? e.dotSum : dmg, crit, element, kill, big: !!o.big || crit, id: e.id })
+      if (o.dot) { e.dotSum = 0; e.dotN = 0 }
+    }
     if (kill) {
       const over = -e.hp / e.maxHp
       if (this.has('sw4') && over > 0.5 && !o.dot && !o.noCombo) {

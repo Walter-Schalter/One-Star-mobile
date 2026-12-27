@@ -529,7 +529,7 @@ export function updateProjectiles(w: World, dt: number, edt: number): void {
       if (!lob && !gone) for (const s of w.seals) if (!s.dead && w.d2(s.x, s.z, p.x, p.z) < (p.r + 0.9) ** 2 && !p.hit.has(s.id)) { p.hit.add(s.id); if (p.kind === 'feuerball') gone = true; else w.hurtSeals(p.x, p.z, p.r, p.power) }
       if (gone) {
         if (p.kind === 'feuerball') fireballHit(w, p)
-        if (p.kind === 'truemmer') w.addField('feuer', p.x, p.z, 1.3, 3, 0.7, 'feuer')
+        if (p.kind === 'truemmer' && g.walkable(p.x, p.z)) w.addField('feuer', p.x, p.z, 1.3, 3, 0.7, 'feuer')
         if (lob) w.explode(p.x, p.z, p.r, p.power, p.element, { big: 1, knock: 12 })
       }
     }

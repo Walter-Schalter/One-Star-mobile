@@ -1,6 +1,7 @@
 // Spielablauf: Bildschleife, Kamera, Zustände. Verbindet Logik, Grafik, Ton und Oberfläche.
 import * as THREE from 'three'
 import { GameAudio } from './audio/audio'
+import { makeBot, think } from './bot/bot'
 import { COMBOS } from './data/combos'
 import { SKILLS } from './data/skills'
 import { Controls } from './input'
@@ -35,6 +36,8 @@ export class Game {
   session!: Session
   state: 'titel' | 'spiel' | 'pause' | 'ergebnis' = 'titel'
   readonly errors: string[] = []
+  /** für den Browsertest (e2e): Bot-Verstand, der über echte Tasten spielt */
+  readonly botKit = { makeBot, think }
 
   private pipeline: Pipeline
   private env: Environment
@@ -109,7 +112,7 @@ export class Game {
     const s = this.session.save
     const begun = s.spielzeit > 5
     this.screens.title({
-      canContinue: begun, continueText: `Weiter (Stufe ${s.level})`,
+      canContinue: begun, continueText: begun ? `Etage ${s.next ?? 1} · Stufe ${s.level}` : '',
       notice: r?.status === 'sicherung' ? 'Dein letzter Spielstand war beschädigt. Die Sicherungskopie wurde geladen, das Original liegt noch bereit.' : undefined,
       onStart: () => this.play(s.next ?? 1),
       onSettings: () => this.showSettings(() => this.showTitle()),

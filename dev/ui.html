@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>UI-Test</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2a1d33; }
+  /* grob wie ein Spielbild: warmer Abendboden, helle Flecken, dunkle Gegner */
+  #bg { position: fixed; inset: 0; background:
+    radial-gradient(circle at 18% 22%, rgba(255,214,150,.85), transparent 16%),
+    radial-gradient(circle at 80% 70%, rgba(255,150,190,.55), transparent 22%),
+    radial-gradient(circle at 52% 52%, rgba(255,190,110,.5), transparent 30%),
+    repeating-linear-gradient(90deg, transparent 0 62px, rgba(0,0,0,.16) 62px 64px),
+    repeating-linear-gradient(0deg, transparent 0 62px, rgba(0,0,0,.16) 62px 64px),
+    linear-gradient(170deg, #c98a8c, #9a6a55 40%, #6d4a48 70%, #3c2a3c); }
+  #bg i { position: absolute; width: 2.4%; height: 5%; border-radius: 45%; background: #3b2f63; box-shadow: 0 0 0 2px #120a20; }
+  #root { position: fixed; inset: 0; }
+</style></head>
+<body><div id="bg"></div><div id="root"></div><script type="module" src="./ui.ts"></script></body></html>

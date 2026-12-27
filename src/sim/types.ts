@@ -113,6 +113,8 @@ export interface Enemy {
   los: boolean; losT: number
   /** Treffer-Aufblitzen, zählt runter */
   flash: number
+  /** aufgelaufener Schaden über Zeit, wird gebündelt angezeigt */
+  dotSum: number; dotN: number
   /** Laufphase für Animation */
   phase: number
   /** Boss-Abschnitt 1..n */

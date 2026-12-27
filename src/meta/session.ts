@@ -1,10 +1,13 @@
 // Verbindet Spielstand und Etage: Beute, Stufen, Freischaltungen. Ohne DOM, daher auch in Simulationen nutzbar.
 import { TREE, NODE, SEALED, type TreeNode } from '../data/tree'
 import { SKILLS } from '../data/skills'
+import { COMPANIONS } from '../data/companions'
+import { FOUND_SKILLS, RECIPES, rankCost, type Cost, type Recipe } from '../data/items'
+import { LAGER } from '../data/story'
 import { computeBuild, xpNeed } from './build'
 import type { Save } from './save'
 import { makeFloor } from '../sim/floors'
-import type { GameEvent, Input, MaterialId, SkillId } from '../sim/types'
+import type { CompanionId, GameEvent, GearId, Input, MaterialId, SkillId, WeaponId } from '../sim/types'
 import { World } from '../sim/world'
 
 export type News =
@@ -85,8 +88,97 @@ export class Session {
     this.world.collectAll()
     const ev = this.world.events
     for (; this.seen < ev.length; this.seen++) this.apply(ev[this.seen])
+    const first = this.floor > s.cleared
     s.cleared = Math.max(s.cleared, this.floor)
     s.next = this.floor + 1
+    this.dirty = true
+    const found = FOUND_SKILLS[this.floor]
+    if (found) this.unlockSkill(found)
+    for (const c of Object.values(COMPANIONS)) if (s.cleared >= c.ab && !s.companions[c.id]) {
+      s.companions[c.id] = { points: 1, nodes: {}, aktiv: true }
+      this.news.push({ k: 'companion', id: c.id })
+    } else if (first && s.companions[c.id]) s.companions[c.id]!.points++
+    for (const r of RECIPES) if (r.ab <= s.cleared && !s.recipes.includes(r.id)) { s.recipes.push(r.id); this.news.push({ k: 'rezept', id: r.id }) }
+    if (first && this.floor === 10) this.news.push({ k: 'endlos', id: 'endlos' })
+    this.refresh()
+  }
+
+  // ───────────── Etagenwahl ─────────────
+  /** Alle wählbaren Etagen, aufsteigend. */
+  floors(): number[] {
+    const s = this.save, a = new Set<number>([1])
+    for (let i = 1; i <= s.cleared; i++) a.add(i)
+    a.add(this.checkpoint())
+    if (s.next) a.add(s.next)
+    return [...a].sort((x, y) => x - y)
+  }
+  /** Checkpoints: Etage 1 und 6, im Endlos-Modus alle 5 Etagen. */
+  checkpoint(): number { return this.save.cleared >= 5 ? Math.floor(this.save.cleared / 5) * 5 + 1 : 1 }
+  suggested(): number { return this.save.next ?? this.checkpoint() }
+
+  // ───────────── Schmiede ─────────────
+  canPay(c: Cost): boolean { return Object.entries(c).every(([k, v]) => this.save.mats[k as MaterialId] >= v!) }
+  private pay(c: Cost): boolean {
+    if (!this.canPay(c)) return false
+    for (const [k, v] of Object.entries(c)) this.save.mats[k as MaterialId] -= v!
+    return true
+  }
+  owned(r: Recipe): boolean {
+    const s = this.save
+    return r.kind === 'skill' ? !!s.skills[r.id as SkillId] : r.kind === 'waffe' ? !!s.weapons[r.id as WeaponId] : r.kind === 'schluessel' ? s.keys.includes(r.id) : (r.id as GearId) in s.gear
+  }
+  craft(id: string): boolean {
+    const r = RECIPES.find((q) => q.id === id), s = this.save
+    if (!r || this.owned(r) || !s.recipes.includes(id) || !this.pay(r.cost)) return false
+    if (r.kind === 'skill') this.unlockSkill(id as SkillId)
+    else if (r.kind === 'waffe') { s.weapons[id as WeaponId] = Math.max(1, s.weapons[s.weapon] ?? 1); s.weapon = id as WeaponId; this.news.push({ k: 'waffe', id }) }
+    else if (r.kind === 'schluessel') { s.keys.push(id); this.news.push({ k: 'schluessel', id }) }
+    else { s.gear[id as GearId] = true; this.news.push({ k: 'ausruestung', id }) }
+    this.dirty = true
+    this.refresh()
+    return true
+  }
+  skillCost(id: SkillId): Cost { return rankCost(SKILLS[id].kraft, SKILLS[id].ult, this.save.skills[id] ?? 1) }
+  weaponCost(id: WeaponId): Cost { return rankCost('klinge', false, (this.save.weapons[id] ?? 1)) }
+  rankSkill(id: SkillId): boolean {
+    if (!this.save.skills[id] || !this.pay(this.skillCost(id))) return false
+    this.save.skills[id]!++
+    this.news.push({ k: 'rang', id }); this.dirty = true; this.refresh()
+    return true
+  }
+  rankWeapon(id: WeaponId): boolean {
+    if (!this.save.weapons[id] || !this.pay(this.weaponCost(id))) return false
+    this.save.weapons[id]!++
+    this.news.push({ k: 'rang', id }); this.dirty = true; this.refresh()
+    return true
+  }
+  setWeapon(id: WeaponId): void { if (this.save.weapons[id]) { this.save.weapon = id; this.dirty = true; this.refresh() } }
+  toggleGear(id: GearId): void { if (id in this.save.gear) { this.save.gear[id] = !this.save.gear[id]; this.dirty = true; this.refresh() } }
+
+  // ───────────── Companions ─────────────
+  companionPoints(c: CompanionId): number { const q = this.save.companions[c]; return q ? q.points - Object.keys(q.nodes).length : 0 }
+  companionBlock(c: CompanionId, id: string): string | null {
+    const q = this.save.companions[c], t = COMPANIONS[c].nodes.find((x) => x.id === id)
+    if (!q || !t) return 'unbekannt'
+    if (id in q.nodes) return 'gelernt'
+    if (t.req.length && !t.req.some((r) => r in q.nodes)) return `Lerne zuerst ${t.req.map((r) => COMPANIONS[c].nodes.find((x) => x.id === r)!.name).join(' oder ')}.`
+    if (this.companionPoints(c) < 1) return 'Kein Bindungspunkt frei. Schafft gemeinsam neue Etagen oder redet im Lager miteinander.'
+    return null
+  }
+  learnCompanion(c: CompanionId, id: string): boolean {
+    if (this.companionBlock(c, id)) return false
+    this.save.companions[c]!.nodes[id] = true
+    this.news.push({ k: 'knoten', id }); this.dirty = true; this.refresh()
+    return true
+  }
+  toggleCompanion(c: CompanionId): void { const q = this.save.companions[c]; if (q) { q.aktiv = !q.aktiv; this.dirty = true; this.refresh() } }
+  /** Nächstes ungehörtes Lagergespräch. */
+  talk(c: CompanionId): (typeof LAGER)[number] | null { return this.save.companions[c] ? LAGER.find((l) => l.mit === c && l.ab <= this.save.cleared && !this.save.flags.includes(l.id)) ?? null : null }
+  heard(id: string): void {
+    const l = LAGER.find((q) => q.id === id)
+    if (!l || this.save.flags.includes(id)) return
+    this.save.flags.push(id)
+    this.save.companions[l.mit]!.points++
     this.dirty = true
   }
 
