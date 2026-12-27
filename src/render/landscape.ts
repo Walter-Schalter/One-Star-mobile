@@ -137,8 +137,11 @@ void main() {
   float bank = max(1.0 - smoothstep(0.026, 0.042, rv), smoothstep(0.69, 0.72, lake)) * low;
   c *= 1.0 - bank * 0.4;
   float shine = noise(p * 0.06 + uTime * 0.04);
-  vec3 wc = mix(uLow * 0.5, uWater, 0.12 + 0.35 * shine * shine);
-  wc += uWater * smoothstep(0.66, 0.92, noise(p * vec2(0.7, 2.2) + vec2(uTime * 0.6, 0.0))) * smoothstep(0.4, 0.7, shine) * 1.5 * uDetail;
+  // Tiefe Mitte dunkel und kühl, flaches Ufer hell; dazu feine Sonnenfunken in einem Streifen
+  float depth = max(1.0 - smoothstep(0.0, 0.02, rv), smoothstep(0.74, 0.84, lake));
+  vec3 wc = mix(uWater * 0.17 + vec3(0.02, 0.05, 0.10), uWater * vec3(0.05, 0.07, 0.12) + vec3(0.008, 0.025, 0.06), depth);
+  float spark = noise(p * vec2(1.5, 5.5) + vec2(uTime * 0.7, uTime * 0.2)) * noise(p * vec2(3.1, 8.0) - vec2(uTime * 0.5, 0.0));
+  wc += uWater * (0.16 * shine + smoothstep(0.42, 0.62, spark) * smoothstep(0.45, 0.75, shine) * 1.6 * uDetail);
   c = mix(c, wc, water);
   // Dörfer: Häufchen kleiner Dächer und Lichter
   float town = smoothstep(0.6, 0.7, noise(p * 0.038 + 71.0)) * (1.0 - water) * low;
