@@ -476,7 +476,7 @@ export class EnemyViews {
     // Aura: dünner, geschlossener Bodenring in Affix-Farbe mit ein paar aufsteigenden Funken
     const pos: number[] = [], art: number[] = []
     const dazu = (g: THREE.BufferGeometry, f: (x: number, y: number, z: number) => [number, number]) => {
-      const q = g.toNonIndexed(), p = q.attributes.position
+      const q = (g.index ? g.toNonIndexed() : g), p = q.attributes.position
       for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); art.push(...f(p.getX(i), p.getY(i), p.getZ(i))) }
       q.dispose(); g.dispose()
     }

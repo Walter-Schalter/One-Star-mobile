@@ -6,7 +6,6 @@ import { HeroView } from '../src/render/hero'
 import { Pipeline } from '../src/render/pipeline'
 import { CAMP_START, STATIONS, type StationId } from '../src/data/camp'
 import { makeCamp } from '../src/sim/floors'
-import { DECO, FLOOR } from '../src/sim/grid'
 import type { Hero } from '../src/sim/types'
 
 const p = new URLSearchParams(location.search)
@@ -16,11 +15,9 @@ const station = STATIONS.find(s => s.id === where)
 const pipe = new Pipeline(document.getElementById('c') as HTMLCanvasElement, 'hoch')
 pipe.resize(innerWidth, innerHeight, 1)
 const scene = new THREE.Scene()
-// DECO-Zellen stellt CampView selbst voll: die Umgebung bekommt dort Boden
 const grid = makeCamp().grid
-if (!p.has('deco')) grid.cells.forEach((t, i) => { if (t === DECO) grid.cells[i] = FLOOR })
 const env = new Environment(scene, 'hoch')
-env.build(grid, 'abendgarten', 7)
+env.build(grid, 'abendgarten', 7, 0)
 pipe.setGrade(env.grade)
 const camp = new CampView(scene)
 camp.show(!p.has('leer'), { cleared: Number(p.get('cleared') ?? 4) })

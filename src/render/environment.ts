@@ -1755,6 +1755,8 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
           at(colS, m, tone()); at(colW, m); at(colT, m); at(colR, m); at(colL, m)
           addGlow(i, x, z + 1.1, night ? 5.6 : 4.6)
         }
+      } else if (t === DECO && floor === 0) {
+        // Lager: die Stationsflächen stellt CampView selbst voll
       } else if (t === DECO && obs) {
         const kind = [0, 1, 3, 2, 4, 0, 5][(decoCount++ + seed) % 7]
         const turn = r() * 6.3
@@ -1816,7 +1818,7 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
       }
     }
 
-    this.buildZones(seed)
+    this.buildZones(seed, floor === 0)
     this.buildFloor()
     this.buildFoliage(r, treeSpots, grass, shard)
     this.buildGlows(glows, glowColor, glowOwner)
@@ -1871,7 +1873,7 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
    * Bodengliederung aus dem Raster: r = Weg, g = Beet, b = Holzsteg, a = Mosaikstreifen.
    * Dazu die Mitten der Kammern für große Mosaike.
    */
-  private buildZones(seed: number): void {
+  private buildZones(seed: number, camp: boolean): void {
     const w = this.w, h = this.h, S = 4, W = w * S, H = h * S
     const data = new Uint8Array(W * H * 4)
     const t = (x: number, z: number) => this.cellAt(x, z)
@@ -1895,7 +1897,7 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
     const order = Array.from({ length: w * h }, (_, i) => i).filter((i) => dist[i] >= 2)
       .sort((a, b) => dist[b] - dist[a] || Math.abs((a % w) - w / 2) + Math.abs(((a / w) | 0) - h / 2) - Math.abs((b % w) - w / 2) - Math.abs(((b / w) | 0) - h / 2))
     for (const i of order) {
-      if (med.length >= 6) break
+      if (camp || med.length >= 6) break // im Lager liegt dort der Kompass
       const x = ((i % w) + 0.5) * CELL, z = (((i / w) | 0) + 0.5) * CELL
       if (med.some((m) => Math.hypot(m.x - x, m.z - z) < 20)) continue
       med.push({ x, z, r: Math.min(4.4, dist[i] * CELL - 0.8) })

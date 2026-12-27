@@ -14,8 +14,10 @@ export const OUT = process.env.TURM_BILDER ?? '.tmp/bilder'
 export async function openGame(o: { query?: string; w?: number; h?: number; port?: number; storage?: string; scale?: number; fresh?: boolean } = {}) {
   mkdirSync(OUT, { recursive: true })
   const port = o.port ?? 4180
-  if (o.fresh !== false) await build({ logLevel: 'error' })
-  const server = await preview({ preview: { port, strictPort: true }, logLevel: 'error' })
+  // Eigener Ordner je Port, damit mehrere Testläufe sich nicht stören
+  const outDir = `.tmp/dist-${port}`
+  if (o.fresh !== false) await build({ logLevel: 'error', build: { outDir, emptyOutDir: true } })
+  const server = await preview({ build: { outDir }, preview: { port, strictPort: true }, logLevel: 'error' })
   const { chromium } = loadPlaywright()
   const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required']
   const browser = await chromium.launch(existsSync('/opt/pw-browsers/chromium') ? { args } : { args })

@@ -2,10 +2,10 @@
 // Feste Teile landen in fünf zusammengefassten Netzen, Bewegtes läuft im Shader oder in Instanzen.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js'
 import { STATIONS, type StationId } from '../data/camp'
 import { CELL } from '../sim/grid'
-import { ball, hoop, jitter, lathe, slab, spike, tube, type V3 } from './geo'
+import { ball, hoop, jitter, lathe, setDetail, slab, spike, tube, type V3 } from './geo'
 import { textureSet, TILE_METERS } from './materials'
 
 type Bucket = 'stein' | 'holz' | 'ziegel' | 'metall' | 'stoff'
@@ -48,6 +48,17 @@ interface AddOpts {
   c2?: number
 }
 
+/** Quader mit einfacher Fase (44 Dreiecke) */
+class ChamferBox extends ConvexGeometry {
+  constructor(w: number, h: number, d: number, _seg = 1, b = 0.05) {
+    const x = w / 2, y = h / 2, z = d / 2, pts: THREE.Vector3[] = []
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+      pts.push(new THREE.Vector3(sx * x, sy * (y - b), sz * (z - b)), new THREE.Vector3(sx * (x - b), sy * y, sz * (z - b)), new THREE.Vector3(sx * (x - b), sy * (y - b), sz * z))
+    }
+    super(pts)
+  }
+}
+
 /** Sammelt Teile je Oberfläche und fügt sie einmal zusammen. */
 class Builder {
   private parts: Record<Bucket, THREE.BufferGeometry[]> = { stein: [], holz: [], ziegel: [], metall: [], stoff: [] }
@@ -56,8 +67,8 @@ class Builder {
   private phase = 0
 
   add(b: Bucket, src: THREE.BufferGeometry, color: number, o: AddOpts = {}): void {
-    const g = src.index ? src.toNonIndexed() : src.clone()
-    src.dispose()
+    const g = src.index ? src.toNonIndexed() : src
+    if (g !== src) src.dispose()
     if (!g.attributes.normal) g.computeVertexNormals()
     const pos = g.attributes.position as THREE.BufferAttribute, n = pos.count
     const col = new Float32Array(n * 3), fx = new Float32Array(n * 4)
@@ -88,7 +99,7 @@ class Builder {
   /** abgeschrägter Quader mit Mittelpunkt p */
   box(b: Bucket, w: number, h: number, d: number, color: number, p: V3, o: AddOpts = {}, bevel = 0.05): void {
     const r = Math.min(bevel, w * 0.3, h * 0.3, d * 0.3)
-    this.add(b, r > 0 ? new RoundedBoxGeometry(w, h, d, 1, r) : new THREE.BoxGeometry(w, h, d), color, { ...o, p })
+    this.add(b, r > 0 ? new ChamferBox(w, h, d, 1, r) : new THREE.BoxGeometry(w, h, d), color, { ...o, p })
   }
   /** Stab von a nach z */
   rod(b: Bucket, pts: V3[], r: number, color: number, o: AddOpts = {}, sides = 6, steps = (pts.length - 1) * 2): void {
@@ -167,6 +178,14 @@ function patch(m: THREE.MeshStandardMaterial, u: Uniforms, key: string): THREE.M
           totalEmissiveRadiance += vColor.rgb * (vFx.x + near * (0.16 + 0.07 * sin(uTime * 3.2)));
           totalEmissiveRadiance += vec3(1.0, 0.72, 0.3) * near * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0) * 0.45;
         }`)
+  }
+  // Blüten: Lagerlichter dürfen sie nicht ausbrennen
+  if (key === 'bluete') {
+    const inner = m.onBeforeCompile
+    m.onBeforeCompile = (sh, rd) => {
+      inner.call(m, sh, rd)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = min(outgoingLight, vec3(0.95));\n#include <opaque_fragment>')
+    }
   }
   m.customProgramCacheKey = () => 'camp-' + key
   return m
@@ -410,9 +429,9 @@ function guardian(b: Builder, x: number, z: number, turn: number, mirror: number
     b.add(bk, g, c, { ...o, p: [p.x, p.y, p.z], r: [o.r?.[0] ?? 0, (o.r?.[1] ?? 0) + turn, o.r?.[2] ?? 0] })
   }
   const S = 0xc8b6a4
-  put('stein', new RoundedBoxGeometry(1.6, 0.28, 1.7, 1, 0.08), STONE_D, { p: [0, 0.14, 0] })
-  put('stein', new RoundedBoxGeometry(1.32, 0.72, 1.42, 1, 0.1), STONE, { p: [0, 0.62, 0] })
-  put('stein', new RoundedBoxGeometry(1.52, 0.2, 1.62, 1, 0.07), STONE_L, { p: [0, 1.07, 0] })
+  put('stein', new ChamferBox(1.6, 0.28, 1.7, 1, 0.08), STONE_D, { p: [0, 0.14, 0] })
+  put('stein', new ChamferBox(1.32, 0.72, 1.42, 1, 0.1), STONE, { p: [0, 0.62, 0] })
+  put('stein', new ChamferBox(1.52, 0.2, 1.62, 1, 0.07), STONE_L, { p: [0, 1.07, 0] })
   put('metall', slab([[-0.28, 0], [0, -0.3], [0.28, 0], [0, 0.3]], 0.06, 0.02), GOLD, { p: [0, 0.62, 0.74] })
   // Körper: Hinterteil, schräge Brust, Kopf mit Mähne
   put('stein', jitter(ball(0.55, 0.5, 0.6, 12, 9), 0.012), S, { p: [0, 1.55, -0.3] })
@@ -502,10 +521,10 @@ function gate(b: Builder, sp: Spots, r: () => number): void {
     const dx = -s * Math.cos(a), dz = Math.abs(Math.sin(a))
     const on = (d: number, y: number, out: number): V3 => [hinge + dx * d - dz * s * -out * 0.4, y, 3.72 + dz * d + out * Math.cos(a)]
     const ry = s * 0.42
-    b.add('holz', new RoundedBoxGeometry(w, 4.55, 0.22, 1, 0.05), LACK, { p: on(w / 2, 2.35, 0), r: [0, ry, 0] })
+    b.add('holz', new ChamferBox(w, 4.55, 0.22, 1, 0.05), LACK, { p: on(w / 2, 2.35, 0), r: [0, ry, 0] })
     for (let i = 1; i < 6; i++) b.add('holz', new THREE.BoxGeometry(0.035, 4.4, 0.03), LACK_D, { p: on((w * i) / 6, 2.35, 0.12), r: [0, ry, 0] })
     for (const y of [0.45, 2.3, 4.25]) {
-      b.add('metall', new RoundedBoxGeometry(w + 0.04, 0.24, 0.08, 1, 0.03), GOLD, { p: on(w / 2, y, 0.13), r: [0, ry, 0], glow: 0.06 })
+      b.add('metall', new ChamferBox(w + 0.04, 0.24, 0.08, 1, 0.03), GOLD, { p: on(w / 2, y, 0.13), r: [0, ry, 0], glow: 0.06 })
       for (let i = 0; i < 7; i++) b.add('metall', ball(0.06, 0.06, 0.05, 6, 4), 0xffd888, { p: on(0.2 + i * 0.32, y, 0.19), glow: 0.12 })
     }
     for (const y of [1.0, 1.65, 3.0, 3.65]) for (let i = 0; i < 5; i++) b.add('metall', ball(0.075, 0.075, 0.06, 8, 5), GOLD, { p: on(0.32 + i * 0.43, y, 0.14), glow: 0.08 })
@@ -635,15 +654,15 @@ function forge(b: Builder, sp: Spots, r: () => number): void {
   for (let i = 0; i < 7; i++) sp.smoke.push([X, 4.75, 12.3, 4, r(), 0.7])
   // Amboss auf Klotz
   b.add('holz', lathe([[0, 0], [0.36, 0], [0.3, 0.45], [0, 0.45]], 9), WOOD_L, { p: [30.55, 0, 13.55] })
-  b.add('metall', new RoundedBoxGeometry(0.46, 0.14, 0.34, 1, 0.04), 0x6c6c98, { p: [30.55, 0.52, 13.55] })
-  b.add('metall', new RoundedBoxGeometry(0.24, 0.2, 0.22, 1, 0.04), 0x585880, { p: [30.55, 0.66, 13.55] })
-  b.add('metall', new RoundedBoxGeometry(0.74, 0.2, 0.36, 1, 0.05), 0x9090b8, { p: [30.55, 0.85, 13.55] })
+  b.add('metall', new ChamferBox(0.46, 0.14, 0.34, 1, 0.04), 0x6c6c98, { p: [30.55, 0.52, 13.55] })
+  b.add('metall', new ChamferBox(0.24, 0.2, 0.22, 1, 0.04), 0x585880, { p: [30.55, 0.66, 13.55] })
+  b.add('metall', new ChamferBox(0.74, 0.2, 0.36, 1, 0.05), 0x9090b8, { p: [30.55, 0.85, 13.55] })
   b.add('metall', spike(0.13, 0.42, 7), 0x9090b8, { p: [30.2, 0.87, 13.55], r: [0, 0, Math.PI / 2] })
   // glühende Klinge auf dem Amboss
   b.add('stoff', slab([[-0.45, -0.045], [0.32, -0.06], [0.5, 0], [0.32, 0.06], [-0.45, 0.045]], 0.03, 0.008), 0xffa030, { p: [30.62, 0.975, 13.57], r: [Math.PI / 2, 0.25, 0], glow: 2.2 })
   // Hammer
   b.rod('holz', [[30.75, 1.0, 13.45], [31.1, 1.14, 13.3]], 0.04, WOOD_L)
-  b.add('metall', new RoundedBoxGeometry(0.16, 0.16, 0.3, 1, 0.03), IRON, { p: [30.74, 1.01, 13.45], r: [0, 0.9, 0] })
+  b.add('metall', new ChamferBox(0.16, 0.16, 0.3, 1, 0.03), IRON, { p: [30.74, 1.01, 13.45], r: [0, 0.9, 0] })
   for (let i = 0; i < 26; i++) sp.motes.push([30.6, 1.0, 13.55, 1, r(), 0.1 + r() * 0.06])
   // Wassertrog
   b.add('holz', lathe([[0, 0], [0.34, 0], [0.4, 0.35], [0.34, 0.66], [0.29, 0.66], [0.29, 0.52], [0, 0.52]], 12), WOOD, { p: [31.6, 0, 13.55] })
@@ -660,7 +679,7 @@ function forge(b: Builder, sp: Spots, r: () => number): void {
   b.rod('holz', [[29.65, 2.55, 13.9], [32.35, 2.55, 13.9]], 0.06, WOOD)
   for (const [x, len] of [[30.2, 0.5], [30.6, 0.62], [31.5, 0.45], [31.95, 0.55]]) {
     b.rod('metall', [[x, 2.5, 13.96], [x, 2.5 - len, 13.96]], 0.022, 0x8a8ab0)
-    b.add('metall', len > 0.5 ? new RoundedBoxGeometry(0.22, 0.11, 0.1, 1, 0.02) : hoop(0.07, 0.022, 8), 0x9a9ac0, { p: [x, 2.45 - len, 13.96] })
+    b.add('metall', len > 0.5 ? new ChamferBox(0.22, 0.11, 0.1, 1, 0.02) : hoop(0.07, 0.022, 8), 0x9a9ac0, { p: [x, 2.45 - len, 13.96] })
   }
   lanternBody(b, 29.5, 2.35, 14.05, 0.8)
   b.add('stoff', ball(0.22, 0.24, 0.22, 10, 8), 0xffb060, { p: [29.5, 2.35, 14.05], glow: 1.7 })
@@ -681,7 +700,7 @@ function weaponRack(b: Builder, x: number, z: number, ry: number): void {
   for (let i = 0; i < 3; i++) {
     const px = -0.75 + i * 0.42
     b.add('metall', slab([[-0.075, 0], [0.075, 0], [0.06, 0.9], [0, 1.08], [-0.06, 0.9]], 0.035, 0.012), [0xd8e0ff, 0xf0e0c0, 0xc0d0f0][i], { p: at(px, 0.32, 0.09), r: [-0.06, ry, 0], glow: 0.12 })
-    b.add('metall', new RoundedBoxGeometry(0.34, 0.07, 0.09, 1, 0.02), GOLD, { p: at(px, 1.4, 0.04), r: [0, ry, 0] })
+    b.add('metall', new ChamferBox(0.34, 0.07, 0.09, 1, 0.02), GOLD, { p: at(px, 1.4, 0.04), r: [0, ry, 0] })
     b.rod('holz', [at(px, 1.42, 0.03), at(px, 1.68, 0.02)], 0.045, LACK_D)
     b.add('metall', ball(0.065, 0.065, 0.065, 8, 6), GOLD, { p: at(px, 1.72, 0.02) })
   }
@@ -699,7 +718,7 @@ function barrel(b: Builder, sp: Spots, x: number, z: number, s = 1): void {
 }
 
 function crate(b: Builder, sp: Spots, x: number, z: number, s: number, ry: number, y = 0): void {
-  b.add('holz', new RoundedBoxGeometry(s, s, s, 1, 0.05), WOOD_L, { p: [x, y + s / 2, z], r: [0, ry, 0] })
+  b.add('holz', new ChamferBox(s, s, s, 1, 0.05), WOOD_L, { p: [x, y + s / 2, z], r: [0, ry, 0] })
   for (const dy of [0.08, 0.92]) b.add('holz', new THREE.BoxGeometry(s * 1.05, s * 0.1, s * 1.05), WOOD_D, { p: [x, y + s * dy, z], r: [0, ry, 0] })
   b.add('holz', new THREE.BoxGeometry(s * 1.15, s * 0.09, 0.03), WOOD_D, { p: [x + Math.sin(ry) * s * 0.51, y + s / 2, z + Math.cos(ry) * s * 0.51], r: [0, ry, 0.72] })
   if (!y) sp.shades.push({ m: mat(x, 0.012, z, 0, s * 2), k: 0.5 })
@@ -719,11 +738,11 @@ function lectern(b: Builder, sp: Spots, r: () => number): void {
   const tilt = 0.5, cy = 1.34, cz = Z
   const on = (x: number, d: number, h: number): V3 => [X + x, cy - Math.sin(tilt) * d + Math.cos(tilt) * h, cz + Math.cos(tilt) * d + Math.sin(tilt) * h]
   const rot: V3 = [tilt, 0, 0]
-  b.add('holz', new RoundedBoxGeometry(2.0, 0.12, 1.3, 1, 0.04), WOOD, { p: on(0, 0, -0.1), r: rot })
-  b.add('holz', new RoundedBoxGeometry(2.0, 0.14, 0.12, 1, 0.04), WOOD_D, { p: on(0, 0.68, 0.02), r: rot })
-  b.add('holz', new RoundedBoxGeometry(1.86, 0.09, 1.14, 1, 0.03), LACK_D, { p: on(0, 0, -0.005), r: rot })
+  b.add('holz', new ChamferBox(2.0, 0.12, 1.3, 1, 0.04), WOOD, { p: on(0, 0, -0.1), r: rot })
+  b.add('holz', new ChamferBox(2.0, 0.14, 0.12, 1, 0.04), WOOD_D, { p: on(0, 0.68, 0.02), r: rot })
+  b.add('holz', new ChamferBox(1.86, 0.09, 1.14, 1, 0.03), LACK_D, { p: on(0, 0, -0.005), r: rot })
   for (const s of [-1, 1]) {
-    for (const sz of [-1, 1]) b.add('metall', new RoundedBoxGeometry(0.16, 0.11, 0.16, 1, 0.03), GOLD, { p: on(s * 0.88, sz * 0.51, 0), r: rot })
+    for (const sz of [-1, 1]) b.add('metall', new ChamferBox(0.16, 0.11, 0.16, 1, 0.03), GOLD, { p: on(s * 0.88, sz * 0.51, 0), r: rot })
     // gewölbte Seite
     const page = new THREE.PlaneGeometry(0.84, 1.02, 8, 1).rotateX(-Math.PI / 2)
     const pa = page.attributes.position as THREE.BufferAttribute
@@ -759,7 +778,7 @@ function lectern(b: Builder, sp: Spots, r: () => number): void {
     let y = 0.05
     for (let i = 0; i < n; i++) {
       const h = 0.11 + r() * 0.07, w = 0.56 - i * 0.025 + r() * 0.08, ry = r() * 0.6 - 0.3
-      b.add('stoff', new RoundedBoxGeometry(w, h, w * 0.72, 1, 0.025), COVERS[(r() * 5) | 0], { p: [x, y + h / 2, z], r: [0, ry, 0] })
+      b.add('stoff', new ChamferBox(w, h, w * 0.72, 1, 0.025), COVERS[(r() * 5) | 0], { p: [x, y + h / 2, z], r: [0, ry, 0] })
       b.add('stoff', new THREE.BoxGeometry(w - 0.05, h - 0.05, w * 0.72), CREAM, { p: [x + 0.035 * Math.cos(ry), y + h / 2, z + 0.01 - 0.035 * Math.sin(ry)], r: [0, ry, 0] })
       y += h
     }
@@ -809,7 +828,7 @@ function campfire(b: Builder, sp: Spots, r: () => number): void {
       const e: V3 = [x + tx * h * s * 1.005, 0.2, z + tz * h * s * 1.005]
       for (const [rad, c] of [[0.24, WOOD_L], [0.15, 0xd8a070], [0.06, WOOD_L]]) b.add('holz', new THREE.CircleGeometry(rad, 12), c, { p: [e[0] + tx * s * (0.25 - rad) * 0.03, e[1], e[2] + tz * s * (0.25 - rad) * 0.03], r: [0, Math.atan2(tx * s, tz * s), 0] })
     }
-    b.add('stoff', new RoundedBoxGeometry(0.66, 0.07, 0.56, 1, 0.025), cloth, { p: [x, 0.46, z], r: [0, Math.atan2(tx, tz), 0] })
+    b.add('stoff', new ChamferBox(0.66, 0.07, 0.56, 1, 0.025), cloth, { p: [x, 0.46, z], r: [0, Math.atan2(tx, tz), 0] })
     for (const d of [-0.17, 0.17]) b.add('stoff', new THREE.BoxGeometry(0.67, 0.074, 0.07), CREAM, { p: [x + tx * d, 0.46, z + tz * d], r: [0, Math.atan2(tx, tz), 0] })
     sp.shades.push({ m: mat(x, 0.014, z, Math.atan2(tx, tz), 1.1, 1, len * 1.3), k: 0.5 })
   }
@@ -891,7 +910,7 @@ function decks(b: Builder, sp: Spots, r: () => number): void {
   crate(b, sp, 37.0, 15.2, 0.75, 0.25)
   // Schleifstein
   b.add('stein', new THREE.CylinderGeometry(0.55, 0.55, 0.2, 18), STONE, { p: [37.5, 0.75, 13.8], r: [Math.PI / 2, 0.35, 0] })
-  b.add('holz', new RoundedBoxGeometry(0.9, 0.3, 0.5, 1, 0.05), WOOD_D, { p: [37.5, 0.2, 13.8], r: [0, 0.35, 0] })
+  b.add('holz', new ChamferBox(0.9, 0.3, 0.5, 1, 0.05), WOOD_D, { p: [37.5, 0.2, 13.8], r: [0, 0.35, 0] })
   b.rod('metall', [[37.3, 0.75, 13.3], [37.7, 0.75, 14.3]], 0.04, IRON)
   b.st = 0
   post(39.1, 10.6, 1.1); post(39.1, 15.7, 1.1)
@@ -933,7 +952,7 @@ function rim(b: Builder, sp: Spots, r: () => number, floor: (cx: number, cz: num
       b.add('metall', ball(0.11, 0.13, 0.11, 8, 6), GOLD, { p: [x, low + 0.22, z] })
     }
     const len = Math.hypot(bx - ax, bz - az), ry = Math.atan2(bx - ax, bz - az)
-    b.add('holz', new RoundedBoxGeometry(0.13, 0.12, len, 1, 0.03), LACK, { p: [mx, low, mz], r: [0, ry, 0] })
+    b.add('holz', new ChamferBox(0.13, 0.12, len, 1, 0.03), LACK, { p: [mx, low, mz], r: [0, ry, 0] })
     b.add('holz', new THREE.BoxGeometry(0.07, 0.07, len), LACK_D, { p: [mx, low * 0.45, mz], r: [0, ry, 0] })
     b.add('holz', new THREE.BoxGeometry(0.07, low * 0.55, 0.07), LACK_D, { p: [mx, low * 0.72, mz] })
   }
@@ -1017,7 +1036,7 @@ function paths(b: Builder, r: () => number): void {
     for (let d = 3.6, i = 0; d < len - 2; d += 0.95, i++) {
       const t = d / len, off = Math.sin(t * Math.PI) * bend + (i % 2 ? 0.16 : -0.16)
       const x = C.x + dx * t + nx * off, z = C.z + dz * t + nz * off
-      b.add('stein', new THREE.CylinderGeometry(0.46, 0.5, 0.05, 7), [STONE_L, STONE, 0xc4b0a8][(r() * 3) | 0], { p: [x, 0.005 + r() * 0.008, z], r: [0, r() * 6, 0], s: [1 + r() * 0.3, 1, 0.75 + r() * 0.25] })
+      b.add('stein', new THREE.CylinderGeometry(0.46, 0.5, 0.05, 7), [STONE, 0xa89490, 0xb4a09a][(r() * 3) | 0], { p: [x, 0.005 + r() * 0.008, z], r: [0, r() * 6, 0], s: [1 + r() * 0.3, 1, 0.75 + r() * 0.25] })
     }
   }
   way(20, 7.4, 0); way(9, 13, 0.9); way(31, 13, -0.9); way(31, 21, 0.8); way(13, 21, -0.6)
@@ -1072,6 +1091,7 @@ export class CampView {
       return Math.abs((cx + 0.5 - 10) / 8.4) ** 3.2 + Math.abs((cz + 0.5 - 8) / 6.4) ** 3.2 <= 1
     }
 
+    setDetail(0.65) // Rundungen sparsam
     gate(b, sp, r)
     tree(b, sp, r, stars)
     forge(b, sp, r)
@@ -1104,6 +1124,8 @@ export class CampView {
     b.add('metall', ball(0.055, 0.055, 0.055, 8, 6), GOLD, { p: [CX, 0.48, CZ + 0.27], glow: 0.4 })
     sp.shades.push({ m: mat(CX, 0.02, CZ, 0, 1.1), k: 0.55 })
 
+    setDetail(1)
+
     // ---- feste Netze
     const mats: Record<Bucket, THREE.MeshStandardMaterial> = {
       stein: patch(new THREE.MeshStandardMaterial({ vertexColors: true, map: textureSet('stein').map, normalMap: textureSet('stein').normalMap, roughness: 0.9 }), this.u, 'stein'),
@@ -1114,7 +1136,7 @@ export class CampView {
     }
     for (const k of BUCKETS) {
       const m = new THREE.Mesh(b.done(k), mats[k])
-      m.castShadow = k !== 'metall'; m.receiveShadow = true
+      m.castShadow = k !== 'metall' && k !== 'stoff'; m.receiveShadow = true
       this.root.add(m)
     }
     this.root.add(this.lamps)
@@ -1134,7 +1156,6 @@ export class CampView {
     // Blüten
     const bloom = new THREE.InstancedMesh(blossomGeo(), patch(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 }), this.u, 'bluete'), sp.blossoms.length)
     sp.blossoms.forEach((q, i) => { bloom.setMatrixAt(i, q.m); bloom.setColorAt(i, _c.setHex(q.c)) })
-    bloom.castShadow = true
     this.root.add(bloom)
 
     // Lichtknoten, die um den Baum kreisen
