@@ -302,6 +302,8 @@ export class Hud {
         // am Rand halten, unten über den Fähigkeiten
         x = Math.min(W - 46 * u, Math.max(46 * u, x))
         y = Math.min(H - 220 * u, Math.max(130 * u, y))
+        // nicht auf die Kettenzahl rechts
+        if (x > W - 260 * u && y > 175 * u && y < 335 * u) y = y < 255 * u ? 175 * u : 335 * u
       }
       pos(m.root, x, y)
       cssVar(m.arrow, '--a', d.onScreen ? 1.571 : Math.round(d.angle * 50) / 50)

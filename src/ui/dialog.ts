@@ -67,6 +67,8 @@ export class Dialog {
     ;(document.activeElement as HTMLElement | null)?.blur()
   }
 
+  /** Sofort schließen, ohne dass es als gesehen gilt. */
+  close(): void { if (this.opened) { this.done = () => {}; this.finish() } }
   private finish(): void {
     clearInterval(this.timer)
     this.opened = false

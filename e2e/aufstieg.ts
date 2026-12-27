@@ -91,7 +91,7 @@ while (Date.now() - t0 < LIMIT) {
   }
   if (r.state !== 'spiel') {
     await until('g.state === "ergebnis" || g.state === "szene"')
-    const won = await G<boolean>('w.left')
+    const won = await G<boolean>('w.objective.done')
     if (won && !first[r.floor]) first[r.floor] = (r.t / 60).toFixed(1)
     if (!won) deaths++
     await talk()

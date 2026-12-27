@@ -129,7 +129,7 @@ export class Menu {
       const b = this.layer.querySelector<HTMLElement>(`[data-k="tab-${t.id}"]`)!
       b.classList.toggle('an', t.id === this.tab)
       b.setAttribute('aria-selected', String(t.id === this.tab))
-      const n = t.id === 'baum' ? Math.max(0, this.session.points()) : t.id === 'gefaehrten' ? COMPANION_IDS.reduce((a, c) => a + Math.max(0, this.session.companionPoints(c)), 0) : 0
+      const n = t.id === 'baum' ? this.session.openPoints() : t.id === 'gefaehrten' ? COMPANION_IDS.reduce((a, c) => a + this.session.openBond(c), 0) : 0
       const badge = b.querySelector('i')!
       badge.textContent = n ? String(n) : ''
     }
@@ -428,7 +428,7 @@ export class Menu {
       const w = n > 10 ? 62 : 100 - (n - 1) * 3.4
       floors += `<div class="ebene">${cp(n) ? `<span class="fahne">Checkpoint</span>` : ''}<button type="button" class="stock ${cls}" style="width:${w}%" data-k="etage-${n}" ${open.has(n) ? '' : 'disabled'}>
         <span class="fenster-r"><i></i><i></i></span><b>${n}</b><span class="fenster-r"><i></i><i></i></span></button>
-        <span class="marken">${boss(n) ? icon('krone', 24) + '<small>Boss</small>' : n <= s.cleared ? icon('haken', 16) : !open.has(n) ? icon('schloss', 18) : ''}</span></div>`
+        <span class="marken">${boss(n) ? icon('krone', 24) + '<small>Boss</small>' : ''}${n <= s.cleared ? icon('haken', 16) : !open.has(n) && !boss(n) ? icon('schloss', 18) : ''}</span></div>`
     }
     const dach = top === 10 ? '<div class="dach"><svg viewBox="0 0 200 40"><path d="M0 40Q60 34 100 2q40 32 100 38z" fill="#4a3560" stroke="#e5b552" stroke-width="2"/></svg></div>' : ''
     const n = this.floorSel, def = floorDef(n), done = n <= s.cleared

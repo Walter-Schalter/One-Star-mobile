@@ -11,3 +11,8 @@
 .station { left: 0; top: 0; display: flex; align-items: center; gap: calc(10 * var(--ui, 1px)); background: rgba(24, 15, 34, .88); border: 1px solid #c9984a; padding: calc(8 * var(--ui, 1px)) calc(15 * var(--ui, 1px)); white-space: nowrap; clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px); }
 .station kbd { font: inherit; font-weight: 700; color: #2a1a10; background: #ffe2a8; padding: 1px calc(9 * var(--ui, 1px)); border-radius: 4px; }
 .station b { color: #ffd98a; margin-right: .5em; }
+
+.stationen { font-family: var(--schrift); position: absolute; inset: 0; pointer-events: none; }
+.stationen > div { position: absolute; left: 0; top: 0; text-align: center; white-space: nowrap; padding: calc(4 * var(--ui)) calc(12 * var(--ui)); background: rgba(16, 9, 26, .72); border-bottom: 2px solid #c9973a; transition: opacity .2s; }
+.stationen b { display: block; font: italic 700 max(13px, calc(17 * var(--ui)))/1.2 var(--kursiv); color: var(--gold-hell); }
+.stationen small { display: block; font-size: max(12px, calc(12.5 * var(--ui))); color: #f3e8d2; }

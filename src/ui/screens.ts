@@ -85,12 +85,12 @@ export class Screens {
     this.focusFirst()
   }
 
-  pause(o: { onResume(): void; onSettings(): void; onQuit(): void; quitText: string; extra?: { text: string; icon: string; onClick(): void }[]; info?: string }): void {
+  pause(o: { onResume(): void; onSettings(): void; onQuit(): void; quitText: string; resumeText?: string; extra?: { text: string; icon: string; onClick(): void }[]; info?: string }): void {
     const s = this.show('pause', o.onResume)
     s.innerHTML = `<div class="fenster tafel schmal"><h2>Pause</h2>${o.info ? '<p class="info"></p>' : ''}<nav class="spalte"></nav></div>${keyBar()}`
     if (o.info) s.querySelector('.info')!.textContent = o.info
     this.buttons(s.querySelector('nav')!, [
-      { text: 'Weiterkämpfen', icon: 'pfeil', cls: 'gross haupt', onClick: o.onResume },
+      { text: o.resumeText ?? 'Weiterkämpfen', icon: 'pfeil', cls: 'gross haupt', onClick: o.onResume },
       ...(o.extra ?? []),
       { text: 'Einstellungen', icon: 'zahnrad', onClick: o.onSettings },
       { text: o.quitText, icon: 'lagerfeuer', cls: 'leise', onClick: o.onQuit },

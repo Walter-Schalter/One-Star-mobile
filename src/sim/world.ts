@@ -404,7 +404,7 @@ export class World {
     if (this.enemies.length >= MAX_ENEMIES) return null
     const d = ENEMIES[kind], q = elite ? ELITE[elite] : null
     // Anführer sind alle ähnlich zäh, damit kein schwerer Typ zum heimlichen Boss wird
-    const hp = this.hpMult * (leader ? (6500 + 25 * d.hp) * (elite === 'riesig' ? 1.3 : 1) : d.hp * (q ? q.hp : 1))
+    const hp = this.hpMult * (leader ? (9800 + 38 * d.hp) * (elite === 'riesig' ? 1.3 : 1) : d.hp * (q ? q.hp : 1))
     const scale = (q ? q.scale : 1) * (leader ? 1.15 : 1)
     const e: Enemy = {
       id: this.ids++, kind, elite, leader, x, z, px: x, pz: z, vx: 0, vz: 0, kx: 0, kz: 0, y: 0, vy: 0,
@@ -524,7 +524,7 @@ export class World {
     const lure = this.has('sg5') && e.held ? 2 : 1
     if (d.drop && this.rng.chance(d.dropChance * lure)) this.drop(d.drop, e.x, e.z, 1)
     if (d.drop !== 'splitter' && this.rng.chance(0.25)) this.drop('splitter', e.x, e.z, 1)
-    if (e.elite) { this.drop('waechterherz', e.x, e.z, e.leader ? 2 : 1); this.drop('splitter', e.x, e.z, 5); if (d.drop && d.drop !== 'splitter') this.drop(d.drop, e.x, e.z, 3) }
+    if (e.elite) { this.drop('waechterherz', e.x, e.z, e.leader ? 2 : 1); this.drop('splitter', e.x, e.z, 5); if (d.drop && d.drop !== 'splitter') this.drop(d.drop, e.x, e.z, 3); if (e.elite === 'brennend') this.drop('glutkern', e.x, e.z, 2) }
     if (this.rng.chance(e.elite ? 1 : 0.008 + (h.hp < this.build.maxHp * 0.4 ? 0.02 : 0))) this.drop('herz', e.x, e.z, 1)
     if (this.isBoss(e)) {
       const m: [PickupKind, number][] = [['waechterherz', 4], ['splitter', 14], ['glutkern', 5], ['leerenstaub', 5], ['klingenstahl', 5]]

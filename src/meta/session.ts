@@ -46,6 +46,7 @@ export class Session {
     this.floor = 0
     const { grid, spec } = makeCamp()
     this.world = new World(grid, computeBuild(this.save), spec, 7)
+    this.unlocks()
     this.gains = { xp: 0, levels: 0, mats: {}, kills: 0 }
     this.seen = 0
     return this.world
@@ -81,6 +82,7 @@ export class Session {
       case 'death': case 'fall': s.stats.kills++; this.gains.kills++; break
       case 'wall': s.stats.mauern++; break
       case 'hit': if (ev.dmg > s.stats.maxTreffer) s.stats.maxTreffer = ev.dmg; break
+      case 'objective': if (ev.done && this.floor) this.win(); break
       case 'heroDeath': s.stats.tode++; s.next = null; this.dirty = true; break
     }
   }
@@ -95,25 +97,32 @@ export class Session {
     if (up) { this.dirty = true; this.refresh(); this.world.heal(this.world.build.maxHp * 0.35); this.world.emit({ e: 'levelup', level: s.level }) }
   }
 
-  /** Etage geschafft: alles einsammeln und Fortschritt festhalten. */
-  finishFloor(): void {
+  /** Aufgabe erfüllt: Der Sieg zählt ab jetzt, egal ob man durchs Tor geht, ins Lager wechselt oder das Fenster schließt. */
+  private win(): void {
     const s = this.save
-    this.world.collectAll()
-    const ev = this.world.events
-    for (; this.seen < ev.length; this.seen++) this.apply(ev[this.seen])
-    const first = this.floor > s.cleared
-    s.cleared = Math.max(s.cleared, this.floor)
+    if (this.floor > s.cleared) { s.cleared = this.floor; for (const c of Object.values(s.companions)) c!.points++ }
     // Wiederholen einer alten Etage nimmt nie eine schon erreichte weg
     s.next = Math.max(s.next ?? 0, this.floor + 1)
     this.dirty = true
-    const found = FOUND_SKILLS[this.floor]
-    if (found) this.unlockSkill(found)
+  }
+  /** Etage verlassen: alles einsammeln und Neues freischalten. */
+  finishFloor(): void {
+    this.world.collectAll()
+    const ev = this.world.events
+    for (; this.seen < ev.length; this.seen++) this.apply(ev[this.seen])
+    this.win()
+    this.unlocks()
+  }
+  /** Alles freischalten, was zu den geschafften Etagen gehört. Holt auch nach, was beim Schließen kurz nach dem Sieg fehlte. */
+  private unlocks(): void {
+    const s = this.save
+    for (const [f, id] of Object.entries(FOUND_SKILLS)) if (Number(f) <= s.cleared) this.unlockSkill(id)
     for (const c of Object.values(COMPANIONS)) if (s.cleared >= c.ab && !s.companions[c.id]) {
       s.companions[c.id] = { points: 1, nodes: {}, aktiv: true }
       this.news.push({ k: 'companion', id: c.id })
-    } else if (first && s.companions[c.id]) s.companions[c.id]!.points++
+    }
     for (const r of RECIPES) if (r.ab <= s.cleared && !s.recipes.includes(r.id)) { s.recipes.push(r.id); this.news.push({ k: 'rezept', id: r.id }) }
-    if (first && this.floor === 10) this.news.push({ k: 'endlos', id: 'endlos' })
+    if (s.cleared >= 10 && !s.flags.includes('endlos')) { s.flags.push('endlos'); this.news.push({ k: 'endlos', id: 'endlos' }) }
     this.refresh()
   }
 
@@ -237,5 +246,8 @@ export class Session {
     this.dirty = true
     this.refresh()
   }
+  /** Punkte, für die es gerade auch etwas zu lernen gibt (für Hinweise und Abzeichen). */
+  openPoints(): number { const p = this.points(); return p > 0 && TREE.some((t) => !this.nodeBlock(t)) ? p : 0 }
+  openBond(c: CompanionId): number { const p = this.companionPoints(c); return p > 0 && COMPANIONS[c].nodes.some((n) => !this.companionBlock(c, n.id)) ? p : 0 }
   learnable(): TreeNode[] { return TREE.filter((t) => !this.nodeBlock(t)) }
 }

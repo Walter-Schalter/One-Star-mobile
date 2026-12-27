@@ -9,7 +9,7 @@ const STEPS: (Step | { id: string; text(s: Session): string; when(s: Session): b
   { id: 'feuer', text: (s) => `<b>${key(s, 'feuerball')}</b> Feuerball. Er fliegt dorthin, wo die <b>Maus</b> zeigt.`, when: (s) => slot(s, 'feuerball') >= 0 && s.world.enemies.length > 2, done: (s) => s.world.hero.cd[slot(s, 'feuerball')] > 0 },
   { id: 'wirbel', text: (s) => `<b>${key(s, 'klingenwirbel')}</b> Klingenwirbel, am besten mitten in der Horde.`, when: (s) => slot(s, 'klingenwirbel') >= 0 && s.world.near(s.world.hero.x, s.world.hero.z, 4).length > 3, done: (s) => s.world.hero.whirl > 0 },
   { id: 'weg', text: '<b>Leertaste</b> weicht aus. Kurz bist du unverwundbar.', when: (s) => s.world.kills > 15, done: (s) => s.world.hero.dodgeT > 0 },
-  { id: 'baum', text: '<b>T</b> öffnet den Skilltree. Du hast einen Punkt frei!', when: (s) => s.points() > 0 && s.save.level >= 2, done: (s) => Object.keys(s.save.nodes).length > 0 },
+  { id: 'baum', text: '<b>T</b> öffnet den Skilltree. Du hast einen Punkt frei!', when: (s) => s.openPoints() > 0 && s.save.level >= 2, done: (s) => Object.keys(s.save.nodes).length > 0 },
   { id: 'sog', text: (s) => `<b>${key(s, 'sog')}</b> Sog zieht alle zusammen. Wirf dann einen Feuerball hinein!`, when: (s) => slot(s, 'sog') >= 0, done: (s) => !!s.save.combos.implosionsbrand },
   { id: 'ult', text: (s) => `<b>${key(s, 'sonnensturz')}</b> Sonnensturz. Reißt auch Mauern ein.`, when: (s) => slot(s, 'sonnensturz') >= 0 && s.world.enemies.length > 12, done: (s) => s.world.ults > 0 },
   { id: 'kammer', text: 'Rundum zugemauerte Kammern verbergen Truhen. Nur starke Skills öffnen sie.', when: (s) => s.world.chests.some((c) => !c.open && s.world.d2(c.x, c.z, s.world.hero.x, s.world.hero.z) < 90), done: (s) => s.world.walls > 3 },

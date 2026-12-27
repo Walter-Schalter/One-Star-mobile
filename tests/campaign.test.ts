@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { climb, playFloor } from '../src/bot/campaign'
 import { COMPANIONS } from '../src/data/companions'
 import { FLOORS } from '../src/data/floors'
-import { newSave } from '../src/meta/save'
+import { newSave, parse, serialize } from '../src/meta/save'
 import { testBuild } from '../src/meta/build'
 import { Session } from '../src/meta/session'
 import { DECO, FLOOR, PILLAR, VOID, WALL } from '../src/sim/grid'
@@ -111,6 +111,42 @@ describe('Ganzer Aufstieg', () => {
     // Ohne erfüllte Aufgabe bleibt der Tod ein Tod
     w = q.startFloor(5, 3); w.hero.iframes = 0; w.hero.hp = 0.001; w.damageHero(50, 0, 0); q.step(idle)
     expect(w.hero.dead).toBe(true)
+  })
+  it('Sieg zählt sofort: Lager oder Neuladen vor dem Tor nimmt ihn nicht weg', () => {
+    const s = newSave(0); s.cleared = 4; s.next = 5; s.level = 20; s.companions.runa = { points: 1, nodes: {}, aktiv: true }
+    const q = new Session(s), w = q.startFloor(5, 3)
+    for (let t = 0; t < 60; t++) q.step(idle)
+    w.kill(w.enemies.find((e) => w.isBoss(e))!, 'klinge', 0, 0)
+    q.step(idle); q.step(idle)
+    expect(w.left).toBe(false)
+    // Fenster zu, neu laden, ins Lager: alles da, nichts doppelt
+    const r = parse(serialize(s))
+    if (!r.ok) throw new Error('Spielstand')
+    const n = new Session(r.save); n.startCamp()
+    expect(r.save.cleared).toBe(5)
+    expect(n.suggested()).toBe(6)
+    expect(r.save.companions.brumm ? 5 : 0).toBe(COMPANIONS.brumm.ab <= 5 ? 5 : 0)
+    q.finishFloor(); q.finishFloor()
+    expect(s.companions.runa!.points).toBe(2)
+  })
+  it('Boss fällt kurz nach dem Helden: zählt trotzdem als Sieg', () => {
+    const s = newSave(0); s.cleared = 4; s.next = 5; s.level = 20
+    const q = new Session(s), w = q.startFloor(5, 3)
+    for (let t = 0; t < 60; t++) q.step(idle)
+    w.hero.iframes = 0; w.hero.hp = 0.001; w.damageHero(50, 0, 0); q.step(idle)
+    expect(w.hero.dead).toBe(true)
+    expect(s.next).toBe(null)
+    w.kill(w.enemies.find((e) => w.isBoss(e))!, 'klinge', 0, 0); q.step(idle); q.step(idle)
+    expect(s.cleared).toBe(5)
+    expect(q.suggested()).toBe(6)
+  })
+  it('Abzeichen zählt nur Punkte, für die es noch etwas zu lernen gibt', () => {
+    const s = newSave(0); s.level = 300
+    const q = new Session(s); q.startFloor(1, 3)
+    expect(q.openPoints()).toBe(299)
+    for (let i = 0; i < 100; i++) q.learnable().forEach((t) => q.learn(t.id))
+    expect(q.points()).toBeGreaterThan(0)
+    expect(q.openPoints()).toBe(0)
   })
   it('Endlos-Bosse werden gleichmäßig zäher, ohne Sprung', () => {
     const hp = (f: number) => { const w = new Session(newSave(0)).startFloor(f, 3); for (let t = 0; t < 30; t++) w.step(idle); return w.enemies.find((e) => w.isBoss(e))!.maxHp }

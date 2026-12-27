@@ -185,7 +185,7 @@ export class Game {
   private showForeign(): void {
     this.state = 'titel'
     this.controls.capture = false
-    this.menu.close(); this.speech.clear(); this.hud.show(false)
+    this.menu.close(); this.dialog.close(); this.speech.clear(); this.hud.show(false)
     this.screens.result({ kind: 'tod', title: 'In einem anderen Fenster offen', sub: 'Turmbrecher läuft schon in einem zweiten Fenster und hat dort weitergespeichert. Hier geht es erst weiter, wenn du neu lädst.', rows: [], buttons: [{ text: 'Hier weiterspielen', primary: true, onClick: () => location.reload() }] })
   }
   private showTransfer(back: () => void): void {
@@ -204,6 +204,7 @@ export class Game {
   }
   private async importFile(f: File, back?: () => void): Promise<string | null> {
     const raw = await f.text(), r = parse(raw)
+    if (!r.ok && r.grund === 'zuNeu') return 'Dieser Spielstand stammt aus einer neueren Version von Turmbrecher. Bitte hole dir zuerst das neueste Spiel.'
     if (!r.ok) return 'Diese Datei ist kein lesbarer Turmbrecher-Spielstand.'
     const load = () => { this.importSave(raw); this.showTitle() }
     const own = this.session.save
@@ -284,6 +285,7 @@ export class Game {
     if (!camp) { this.state = 'pause'; this.screens.close() }
     this.controls.capture = false
     this.audio.ui('auf')
+    this.speech.signs([])
     this.menu.open(this.session, {
       tab, where: camp ? 'lager' : 'pause',
       onClose: () => { if (camp) { this.controls.capture = true; this.controls.reset() } else this.resume() },
@@ -326,7 +328,7 @@ export class Game {
     this.inCamp = camp
     this.screens.pause({
       onResume: () => this.resume(), onSettings: () => this.showSettings(again),
-      onQuit: () => { if (camp) { this.prepareFloor(Math.min(10, this.session.suggested())); this.showTitle() } else this.enterCamp() }, quitText: camp ? 'Zum Titelbild' : 'Ins Lager',
+      onQuit: () => { if (camp) { this.prepareFloor(Math.min(10, this.session.suggested())); this.showTitle() } else if (this.session.world.objective.done) this.finish(true); else this.enterCamp() }, quitText: camp ? 'Zum Titelbild' : 'Ins Lager', resumeText: camp ? 'Weiter' : undefined,
       extra: [
         ...(camp ? [] : [{ text: 'Skilltree und Fähigkeiten', icon: 'stern', onClick: () => this.openMenu('baum') }]),
         { text: 'Spielstand', icon: 'buch', onClick: () => this.showTransfer(again) },
@@ -358,7 +360,7 @@ export class Game {
       const mats = Object.values(g.mats).reduce((a, b) => a + b, 0)
       this.screens.result({
         kind: won ? 'sieg' : 'tod', title: won ? `Etage ${n} geschafft` : 'Du bist gefallen',
-        sub: won ? (n === 10 ? 'Und darüber geht es weiter.' : 'Der Turm hält kurz den Atem an.') : 'Nichts ist verloren. Alles Gesammelte bleibt bei dir.',
+        sub: won ? (n === 10 ? 'Und darüber geht es weiter.' : w.hero.dead ? 'Du bist gefallen, aber dein letzter Schlag hat gereicht.' : 'Der Turm hält kurz den Atem an.') : 'Nichts ist verloren. Alles Gesammelte bleibt bei dir.',
         rows: [
           { label: 'Zeit', value: `${Math.floor(w.time / 60)}:${String(Math.floor(w.time % 60)).padStart(2, '0')}`, icon: 'uhr' },
           { label: 'Besiegt', value: formatZahl(g.kills), icon: 'schaedel' },
@@ -447,7 +449,8 @@ export class Game {
     let near = 0
     for (const e of w.enemies) if (w.d2(e.x, e.z, w.hero.x, w.hero.z) < 196) near++
     this.audio.intensity(Math.min(1, near / 60))
-    if (w.hero.dead) { this.endT += dt; if (this.endT > 1.8) this.finish(false) }
+    // Fällt der Boss, nachdem der Held gefallen ist (Brand, Gefährten), zählt das als Sieg
+    if (w.hero.dead) { this.endT += dt; if (this.endT > 1.8) this.finish(w.objective.done) }
     else if (w.left) this.finish(true)
     this.saveT += dt
     if (s.dirty || this.saveT > 5) this.saveNow()
@@ -474,6 +477,11 @@ export class Game {
     for (const q of STATIONS) { const d = Math.hypot(q.x - w.hero.x, q.z - w.hero.z); if (d < q.r && d < bd) { bd = d; best = q.id } }
     if (best !== this.near) { this.near = best; const q = STATIONS.find((x) => x.id === best); this.speech.prompt(q ? `<b>${q.name}</b> ${q.tat}` : null) }
     if (this.near) { const q = STATIONS.find((x) => x.id === this.near)!; this.project(q.x, 0, q.z, this.p); this.speech.promptAt(this.p.x, this.p.y) }
+    // Schilder über den Stationen; am Bildrand bleiben sie stehen und zeigen so die Richtung
+    this.speech.signs(STATIONS.map((q) => {
+      this.project(q.x, 3.4, q.z, this.p)
+      return { name: q.name, tat: q.tat, x: Math.min(innerWidth - 110, Math.max(110, this.p.x)), y: Math.min(innerHeight - 20, Math.max(64, this.p.y)), on: q.id !== this.near && !this.menu.isOpen }
+    }))
     this.showNews()
   }
 
@@ -567,7 +575,7 @@ export class Game {
   private hudView(): HudView {
     const s = this.session, w = s.world, h = w.hero, v = this.view
     v.hp = h.hp; v.maxHp = w.build.maxHp; v.shield = h.shield
-    v.level = s.save.level; v.xp = s.save.xp; v.xpNeed = xpNeed(s.save.level); v.points = s.points()
+    v.level = s.save.level; v.xp = s.save.xp; v.xpNeed = xpNeed(s.save.level); v.points = s.openPoints()
     for (let i = 0; i < 4; i++) { v.slots[i].skill = w.build.slots[i]; v.slots[i].cd = Math.max(0, h.cd[i]); v.slots[i].cdMax = h.cdMax[i] }
     v.dodge.max = w.has('kp1') ? 2 : 1; v.dodge.charges = h.dodgeCharges; v.dodge.cd = Math.max(0, h.dodgeCd)
     v.objective = w.objective; v.floorName = `Etage ${s.floor}`; v.kills = w.kills; v.mats = s.gains.mats
