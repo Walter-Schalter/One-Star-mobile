@@ -151,6 +151,11 @@ export class Screens {
       paint()
       b.onclick = () => { val[k] = !val[k]; paint(); this.onUi('klick'); change() }
       box.appendChild(b)
+      if (k === 'vollbild') {
+        // Verlässt man das Vollbild mit Esc, zieht der Schalter nach
+        const follow = () => { if (!b.isConnected) document.removeEventListener('fullscreenchange', follow); else { val.vollbild = !!document.fullscreenElement; paint() } }
+        document.addEventListener('fullscreenchange', follow)
+      }
     }
     this.buttons(s.querySelector('nav')!, [{ text: 'Zurück', cls: 'haupt', onClick: onBack }])
     this.focusFirst('.tab.an')

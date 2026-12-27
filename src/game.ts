@@ -580,11 +580,12 @@ export class Game {
   /** Held und Boss bleiben auch mitten in den eigenen Effekten erkennbar. */
   private sightZones(alpha: number): void {
     const w = this.session.world, k = this.pipeline.renderer.getPixelRatio()
+    this.camera.updateMatrixWorld()
     const zone = (e: { x: number; z: number; px: number; pz: number }, high: number, out: THREE.Vector3) => {
       const x = e.px + (e.x - e.px) * alpha, z = e.pz + (e.z - e.pz) * alpha
-      this.project(x, 0, z, this.p); const y0 = this.p.y
+      this.project(x, 0, z, this.p); const x0 = this.p.x, y0 = this.p.y
       this.project(x, high, z, this.p)
-      out.set(this.p.x * k, (innerHeight - (y0 + this.p.y) / 2) * k, Math.max(1, (y0 - this.p.y) * 0.75 * k))
+      out.set((x0 + this.p.x) / 2 * k, (innerHeight - (y0 + this.p.y) / 2) * k, Math.max(1, (y0 - this.p.y) * 0.75 * k))
     }
     zone(w.hero, 2, SICHT.uSichtH.value)
     const b = w.spec.boss && w.enemies.find((e) => e.id === w.dir.bossId && !e.dead)
