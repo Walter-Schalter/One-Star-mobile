@@ -17,7 +17,7 @@ Alle Inhalte der Phasen 1 bis 7 sind gebaut und spielbar.
 
 ## Offen
 Nichts Pflichtiges. Ideen für später, falls Leon weitermachen will:
-- Endlos-Etagen mit dem Fluch „Glockenläuten“ dauern bis zu 9 Minuten, länger als die übrigen.
+- Endlos-Etagen mit dem Fluch „Glockenläuten“ dauern noch 6 bis 10 Minuten statt der geplanten 3 bis 5.
 - Boden im Kampf und im Lager noch abwechslungsreicher machen.
 
 ## Prüfungen durch frische Unteragenten
