@@ -190,9 +190,10 @@ kbd {
 @keyframes puls { to { border-color: #ff8a9a; box-shadow: 0 0 calc(16 * var(--ui)) var(--gefahr); } }
 .hud-leben .stufe {
   width: calc(60 * var(--ui)); height: calc(60 * var(--ui)); margin: calc(-14 * var(--ui)) 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: linear-gradient(160deg, #46325c, #170f22); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); position: relative; z-index: 1; flex: none;
+  position: relative; z-index: 1; flex: none;
   filter: none; border: 0;
 }
+.hud-leben .stufe::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(160deg, #46325c, #170f22); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .hud-leben .stufe::before { content: ""; position: absolute; inset: 0; background: var(--gold); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%, 0 50%, 50% 93%, 93% 50%, 50% 7%, 7% 50%, 50% 93%, 0 50%); }
 .hud-leben .stufe small { font-size: max(12px, calc(8 * var(--ui))); line-height: 1; color: var(--gold-hell); margin-top: calc(2 * var(--ui)); }
 .hud-leben .stufe b { font: italic 700 calc(21 * var(--ui))/1 var(--kursiv); }
@@ -407,3 +408,5 @@ kbd {
 .hud-unten .hud-leben .stufe small, .hud-unten .hud-ausweichen small, .hud-unten .slot .name, .hud-unten .punkte, .hud-unten .hud-hinweis { font-size: max(14.3px, calc(13 * var(--ui))); }
 .hud-unten .hud-leben .balken .zahl { font-size: max(14.3px, calc(15 * var(--ui))); }
 .hud-unten .hud-leben .stufe { width: max(56px, calc(60 * var(--ui))); height: max(56px, calc(60 * var(--ui))); margin-block: calc(-18 * var(--ui)); }
+/* „Stufe“ steht als Fähnchen über der Raute, darin nur die Zahl */
+.hud-unten .hud-leben .stufe small { position: absolute; bottom: calc(100% - 6px); margin: 0; text-shadow: 0 0 3px #120a1c, 0 0 3px #120a1c, 0 1px 4px #120a1c; }
