@@ -23,13 +23,41 @@ Leon programmiert nicht und schläft, während du baust. Entscheide offene Klein
 ## 2. Technik
 
 - TypeScript, Vite, Three.js. Läuft im Browser am PC, komplett offline.
-- 3D mit schräger Kamera von oben, Toon-Shading, Umrisslinien, kräftige Farben, starke Effekte.
+- 3D mit schräger Kamera von oben, Grafik nach Abschnitt 2a.
 - Figuren, Räume und Effekte im Code erzeugen, Sounds mit WebAudio. Keine kostenpflichtigen Dienste, keine fremden Assets.
 - Steuerung: WASD laufen, Maus zielen, Leertaste ausweichen, Q/E/R/F Fähigkeiten, Esc Pause.
 - Spielwerte (Skills, Gegner, Rezepte) als Daten, getrennt von der Spiellogik.
 - Spielstand automatisch in localStorage speichern, mit Versionsnummer und Sicherungskopie. Dazu Export und Import als Datei. Ein kaputter Spielstand darf nie still überschrieben werden.
 - `START.bat`: Doppelklick installiert beim ersten Mal alles Nötige, startet das Spiel und öffnet den Browser. Fehlt Node.js, erscheint ein verständlicher Hinweis auf Deutsch.
 - Alle Texte im Spiel auf Deutsch.
+
+## 2a. Grafik
+
+Leons Wunschbild ist ein Video, in dem eine schlichte Low-Poly-Szene Schritt für Schritt zu einer stimmungsvollen Anime-Landschaft wird: warmes Abendlicht, rosa Himmel, leuchtende Laternen, Kirschblüten, spiegelndes Wasser, Dunst in der Ferne. Diese Stimmung treffen, die Szene selbst nicht nachbauen.
+
+**Grundregel:** Umgebung detailreich und stimmungsvoll, Figuren und Gegner im Toon-Look mit Umrisslinien. So bleibt in der Horde alles lesbar. Nackte Grundformen (Kugelbaum, einfarbiger Quader) gelten als Platzhalter.
+
+Die 13 Techniken aus dem Video, angepasst an ein Spiel mit Horden:
+
+1. Procedural modeling: Säulen, Dächer, Treppen, Geländer, Tore und Trümmer mit echten Details aus Code.
+2. Hydraulic erosion: verwitterte Felsen und Gelände, einmal beim Laden berechnet. Nur wo es Gelände gibt.
+3. Instanced foliage: Gras, Blätter, Blüten und Ranken als Instanzen.
+4. PBR materials: Stein, Holz, Metall und Dachziegel unterscheiden sich sichtbar, Texturen aus Code.
+5. Surface imperfections: Risse, Moos, Flecken, abgenutzte Kanten.
+6. Golden hour lighting: tiefes, warmes Hauptlicht mit kühlen Schatten. Jeder Turmbereich bekommt eine eigene Lichtstimmung.
+7. Global illumination: günstig nachgeahmt mit Umgebungslicht und farbigem Aufhelllicht, keine Echtzeitberechnung.
+8. Ambient occlusion: vorberechnet oder als günstiger Bildeffekt in halber Auflösung.
+9. Subsurface scattering: nachgeahmtes Durchscheinen bei Blättern, Papierlaternen und Kristallen.
+10. Fresnel reflections: Wasser, polierter Stein und magische Oberflächen.
+11. Volumetric light: Lichtstrahlen und Dunst mit günstigen Tricks. Sie dürfen Gegner nie verdecken.
+12. Wind animation: Blätter, Stoff und Blüten bewegen sich im Shader. Starke Skills drücken sie sichtbar weg.
+13. Aerial perspective: Tiefe durch Dunst. Man sieht nach draußen, und mit jeder Etage wirkt die Welt weiter unten.
+
+- Dazu Bloom auf Magie und Lichtquellen und eine Farbabstimmung pro Bereich.
+- Reihenfolge der Wichtigkeit: Lesbarkeit im Kampf, flüssiges Spiel, dann Schönheit.
+- Grafikstufen Niedrig, Mittel, Hoch. Niedrig schaltet teure Effekte ab.
+- **In Phase 1** nur Punkte 1, 3, 4, 6, 8, 12 und Bloom, bis dieser eine Raum richtig gut aussieht. Die übrigen kommen mit den passenden Bereichen in Phase 3 und 7.
+- Im Prüftor vergleicht der frische Unteragent die Screenshots mit diesem Abschnitt und nennt die drei schwächsten Stellen. Diese verbessern.
 
 ## 3. Umfang der ersten fertigen Version
 
