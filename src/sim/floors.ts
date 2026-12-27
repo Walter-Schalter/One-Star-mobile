@@ -28,3 +28,9 @@ export function probeRoom(seed: number): { grid: Grid; spec: FloorSpec } {
     },
   }
 }
+
+export function makeFloor(floor: number, seed: number): { grid: Grid; spec: FloorSpec } {
+  const r = probeRoom(seed)
+  r.spec.floor = floor
+  return r
+}

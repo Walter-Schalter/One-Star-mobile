@@ -287,7 +287,7 @@ export class Overlay {
       g.fill()
     }
     this.blit(k.titel, cx, cy, sc, -0.05)
-    this.blit(k.zeile, cx, cy + 46 * s, 1, -0.05)
+    this.blit(k.zeile, cx, cy + 56 * s, 1, -0.05)
     g.globalAlpha = 1
   }
 

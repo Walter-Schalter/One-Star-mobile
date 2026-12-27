@@ -29,9 +29,10 @@ for (const k of Object.keys(ELEMENT_COLORS) as Element[]) {
   EC[k] = pal(c.kern, c.haupt, c.rand)
 }
 const FEIND = pal(0xffe3ea, HOSTILE, 0x47000f)
+// kräftiger als die helle Grundpalette, sonst brennen Klinge und Blitz weiß aus
+EC.klinge = pal(0xfff8ee, 0xffb238, 0xd8204a)
+EC.blitz = pal(0xfff8c0, 0xffc800, 0xc85a00)
 const GOLD = pal(0xfff6c8, 0xffc53d, 0xb05a00)
-/** Schlagbögen der Klinge: kräftiger als die helle Grundfarbe */
-const SCHNITT = pal(0xfff8ee, 0xffb238, 0xd8204a)
 const FLAMME = pal(0xffd23a, 0xff5a0a, 0xa30f08)
 const VIOLETT = pal(0xd29aff, 0x8a2cff, 0x1c0650)
 const HEIL = pal(0xeaffea, 0x54e58a, 0x0f7a4a)
@@ -1025,8 +1026,8 @@ const FIELD_TYPE: Record<Field['kind'], number> = {
   feuer: 0, lava: 1, eis: 2, sog: 3, schlund: 4, loch: 5, riss: 6, raumriss: 7, klingensturm: 8, dampf: 9, nachbild: 10, heil: 11, gefahr: 12,
 }
 const FIELD_PAL: Record<Field['kind'], Pal> = {
-  feuer: FLAMME, lava: FLAMME, eis: EC.frost, sog: VIOLETT, schlund: VIOLETT, loch: VIOLETT, riss: SCHNITT, raumriss: VIOLETT,
-  klingensturm: SCHNITT, dampf: EC.frost, nachbild: EC.raum, heil: HEIL, gefahr: FEIND,
+  feuer: FLAMME, lava: FLAMME, eis: EC.frost, sog: VIOLETT, schlund: VIOLETT, loch: VIOLETT, riss: EC.klinge, raumriss: VIOLETT,
+  klingensturm: EC.klinge, dampf: EC.frost, nachbild: EC.raum, heil: HEIL, gefahr: FEIND,
 }
 /** Reihenfolge im Boden: Löcher unten, Warnflächen der Gegner oben */
 const FIELD_LAYER: Record<Field['kind'], number> = {
@@ -1074,6 +1075,8 @@ export class Vfx {
   private readonly decalS: Batch
   private readonly ribbonS: Batch
   private readonly teleB: Batch
+  /** zarte Wiederholung der Gegner-Warnflächen über den Effekten */
+  private readonly teleTop: Batch
   private readonly billS: Batch
   private readonly ballS: Batch
   private readonly pillarS: Batch
@@ -1116,7 +1119,9 @@ export class Vfx {
     this.fieldB = mk(flat, 160, shader(GROUND_V, FIELD_F, u, true), 1)
     this.decal = mk(flat, 160, mDecal, 3)
     this.decalS = mk(flat, 16, mDecal, 3)
-    this.teleB = mk(flat, 128, shader(GROUND_V, TELE_F, u, true), 5)
+    const mTele = shader(GROUND_V, TELE_F, u, true)
+    this.teleB = mk(flat, 128, mTele, 5)
+    this.teleTop = mk(flat, 128, mTele, 17)
     this.spikeS = mk(gem, 500, mSpike, 7)
     this.spike = mk(gem, 160, mSpike, 7)
     this.pillarS = mk(cyl, 24, mPillar, 9)
@@ -1357,8 +1362,8 @@ export class Vfx {
       }
       case 'levelup': {
         const x = this.heroX, z = this.heroZ
-        this.pillarFx(x, z, 1.1, 11, GOLD, 1.1)
-        this.pillarFx(x, z, 2, 4, GOLD, 0.8)
+        this.pillar.spawn(1.1, 0, x, 0, z, 0, 1.1, 11, 0, 0, 0, 0, GOLD, 0.55)
+        this.pillar.spawn(0.8, 0, x, 0, z, 0, 2, 4, 0, 0, 0, 0, GOLD, 0.5)
         for (let i = 0; i < 3; i++) this.ringFx(x, z, 2.5 + i * 1.6, GOLD, 0.7, i * 0.14, 0.07 + i * 0.002)
         this.decal.spawn(1.3, 0, x, 0.055, z, 0, 2.6, 2.6, 2, 0, 0, 0, GOLD)
         this.cross(x, 2.6, z, 4.5, GOLD, 0.7)
@@ -1559,7 +1564,7 @@ export class Vfx {
     switch (weapon) {
       case 'startklinge': {
         const finisher = step % 3 === 2
-        const c = SCHNITT
+        const c = EC.klinge
         this.arcFx(x, 1.05, z, dir, Math.min(arc * (finisher ? 1.25 : 1.1), 5.8), r * (finisher ? 1.12 : 1), finisher ? 0.62 : 0.46, sign, c, finisher ? 0.3 : 0.24, 0.55 * sign)
         if (finisher) {
           this.arcFx(x, 0.8, z, dir, arc, r * 0.8, 0.35, sign, c, 0.26, 0.2, 0.03, 0.8)
@@ -1688,7 +1693,7 @@ export class Vfx {
     this.light(x, h + 1, z, c, 1.5 + big * 1.2, 0.25 + big * 0.15)
     // Rauch zuerst, damit das Licht darüber liegt
     if (element === 'feuer' || element === 'stein') {
-      this.smoke(x, 0.4, z, 5 + big * 5, r * 0.95, r * 0.55, RAUCH, 0.8 + big * 0.35, 1 + big * 0.5, 0.14 + big * 0.04, 0.82)
+      this.smoke(x, 0.4, z, 5 + big * 4, r * 0.95, r * (big === 3 ? 0.4 : 0.55), RAUCH, 0.8 + big * 0.2, 1 + big * 0.5, 0.14 + big * 0.04, big === 3 ? 0.55 : 0.75)
       this.smoke(x, 0.2, z, 4 + big * 2, r * 1.5, r * 0.3, RAUCH2, 0.7, 0.4, 0.08, 0.65)
     } else {
       this.smoke(x, 0.3, z, 3 + big * 3, r, r * 0.45, element === 'frost' ? c.kern : TUSCHE, 0.7, 0.8, 0.1, element === 'frost' ? 0.55 : 0.7)
@@ -1757,7 +1762,7 @@ export class Vfx {
     }
     if (big === 3) {
       this.onImpulse?.(1)
-      this.pillarFx(x, z, r * 0.36, 26, c, 1.3)
+      this.pillarFx(x, z, r * 0.28, 26, c, 1.1)
       this.pillarFx(x, z, r * 0.7, 8, c, 0.8, 0, 0.05)
       this.ringFx(x, z, r * 2.1, c, 0.9, 0.2, 0.08)
       this.burst.spawn(0.6, 0.08, x, 1.6, z, 0, r * 2.2, r * 2.2, 5, 0, 0, 0, c)
@@ -1767,14 +1772,14 @@ export class Vfx {
         const a = (i / 9) * TAU + rnd(-0.3, 0.3), d = r * rnd(0.8, 1.2)
         const bx = x + Math.cos(a) * d, bz = z + Math.sin(a) * d
         this.flash(bx, rnd(0.4, 1.6), bz, r * 0.26, c, 0.34, rnd(0.16, 0.45))
-        this.smoke(bx, 0.3, bz, 2, 1.2, r * 0.28, RAUCH, 1.2, 1.4, 0.35)
+        this.smoke(bx, 0.3, bz, 1, 1.2, r * 0.25, RAUCH, 1, 1.4, 0.35, 0.5)
       }
       this.sparks(x, 1, z, 90, r, r * 3.5, c.kern, c.haupt, 0.5, 1.3, 1.4, 12)
     }
   }
 
   private slash(x: number, z: number, x2: number, z2: number, w: number, big: boolean): void {
-    const c = SCHNITT
+    const c = EC.klinge
     const dx = x2 - x, dz = z2 - z, len = Math.hypot(dx, dz) || 1, a = Math.atan2(dz, dx)
     const ux = dx / len, uz = dz / len
     const mx = x + dx / 2, mz = z + dz / 2
@@ -1782,7 +1787,7 @@ export class Vfx {
     if (big) {
       this.bandFx(x, 2.4, z, x2, 2.4, z2, w * 0.14, 0, 2, c, 0.55, 0.06)
       this.bandFx(x, 0.4, z, x2, 0.4, z2, w * 0.25, 0, 2, EC.feuer, 0.9, 0.1)
-      this.bandFx(x, 0.5, z, x2, 0.5, z2, 0.14, 2.2, 0, SCHNITT, 0.8, 0.12)
+      this.bandFx(x, 0.5, z, x2, 0.5, z2, 0.14, 2.2, 0, EC.klinge, 0.8, 0.12)
       this.onShake?.(0.75)
       this.onImpulse?.(0.9)
       this.flash(mx, 1.2, mz, 2.6, c, 0.26)
@@ -1861,7 +1866,7 @@ export class Vfx {
     const hx = h.px + (h.x - h.px) * alpha, hz = h.pz + (h.z - h.pz) * alpha
     this.heroX = hx; this.heroZ = hz; this.heroDir = h.dir
 
-    this.fieldB.begin(); this.decalS.begin(); this.ribbonS.begin(); this.teleB.begin(); this.billS.begin(); this.ballS.begin()
+    this.fieldB.begin(); this.decalS.begin(); this.ribbonS.begin(); this.teleB.begin(); this.teleTop.begin(); this.billS.begin(); this.ballS.begin()
     this.pillarS.begin(); this.arcS.begin(); this.spikeS.begin(); this.boltB.begin()
 
     this.syncFields(w.fields, alpha, dt)
@@ -1878,7 +1883,7 @@ export class Vfx {
       if (Math.random() < dt * 14) this.sparks(x + rnd(-1, 1), 0.2, z + rnd(-1, 1), 1, 0, 0.5, GOLD.kern, GOLD.haupt, 0.3, 1.2, 8, -1)
     }
 
-    this.fieldB.end(); this.decalS.end(); this.ribbonS.end(); this.teleB.end(); this.billS.end(); this.ballS.end()
+    this.fieldB.end(); this.decalS.end(); this.ribbonS.end(); this.teleB.end(); this.teleTop.end(); this.billS.end(); this.ballS.end()
     this.pillarS.end(); this.arcS.end(); this.spikeS.end(); this.boltB.end()
   }
 
@@ -2003,12 +2008,16 @@ export class Vfx {
       const y = (g.hostile ? 0.072 : 0.062) + (g.id % 5) * 0.0004
       const type = TELE_SHAPE[g.shape]
       const seed = hash(g.id)
+      const top = g.hostile ? fade * 0.4 : 0
       if (g.shape === 'linie') {
         const dx = g.x2 - g.x, dz = g.z2 - g.z, half = Math.hypot(dx, dz) / 2, wh = Math.max(0.2, g.r / 2)
-        this.teleB.put(g.x + dx / 2, y, g.z + dz / 2, Math.atan2(dz, dx), half + 0.2, wh + 0.2, type, seed, p, wh, half, 0, c, fade)
+        const a = Math.atan2(dz, dx)
+        this.teleB.put(g.x + dx / 2, y, g.z + dz / 2, a, half + 0.2, wh + 0.2, type, seed, p, wh, half, 0, c, fade)
+        if (top) this.teleTop.put(g.x + dx / 2, y, g.z + dz / 2, a, half + 0.2, wh + 0.2, type, seed, p, wh, half, 0, c, top)
       } else {
         const kegel = g.shape === 'kegel'
         this.teleB.put(g.x, y, g.z, kegel ? g.dir : 0, g.r + 0.2, g.r + 0.2, type, seed, p, g.r, g.r2, g.arc, c, fade)
+        if (top) this.teleTop.put(g.x, y, g.z, kegel ? g.dir : 0, g.r + 0.2, g.r + 0.2, type, seed, p, g.r, g.r2, g.arc, c, top)
       }
     }
   }
@@ -2112,12 +2121,12 @@ export class Vfx {
       const c = EC.klinge, fade = Math.min(1, h.avatar / 0.5)
       for (let k = 0; k < 6; k++) {
         const a = T * 2.6 + (k / 6) * TAU
-        this.boltB.put(x + Math.cos(a) * 1.3, 1.5 + Math.sin(T * 3 + k) * 0.2, z + Math.sin(a) * 1.3, 0, 0.75, 0.42, 6, k, T, -Math.sin(a), 0, Math.cos(a), c, fade)
+        this.boltB.put(x + Math.cos(a) * 1.8, 1.5 + Math.sin(T * 3 + k) * 0.2, z + Math.sin(a) * 1.8, 0, 1.15, 0.62, 6, k, T, -Math.sin(a), 0, Math.cos(a), c, fade)
       }
       this.billS.put(x, 1.2, z, 0, 1.8, 2.2, 1, 0, 0.45, 0, 0, 0, GOLD, 0.7 * fade)
       if (Math.random() < dt * 25) this.sparks(x + rnd(-0.6, 0.6), rnd(0.1, 1), z + rnd(-0.4, 0.4), 1, 0, 0.3, GOLD.kern, GOLD.haupt, 0.35, 0.6, 9, -2)
     }
-    if (h.shield > 0) this.ballS.put(x, 1.1, z, 0, 1.25, 1.1, 3, 0.4, 0, 0, 0, 0, EC.frost, 0.75)
+    if (h.shield > 0) this.ballS.put(x, 1.1, z, 0, 1.25, 1.1, 3, 0.4, 0, 0, 0, 0, EC.frost, 0.45)
   }
 
   // ------------------------------------------------------------ Zeit
