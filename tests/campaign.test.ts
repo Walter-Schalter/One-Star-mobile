@@ -5,6 +5,7 @@ import { FLOORS } from '../src/data/floors'
 import { newSave, parse, serialize } from '../src/meta/save'
 import { testBuild } from '../src/meta/build'
 import { Session } from '../src/meta/session'
+import { Tutorial } from '../src/ui/tutorial'
 import { DECO, FLOOR, PILLAR, VOID, WALL } from '../src/sim/grid'
 import { makeCamp, makeFloor, probeRoom } from '../src/sim/floors'
 import type { CompanionId, Input } from '../src/sim/types'
@@ -111,6 +112,15 @@ describe('Ganzer Aufstieg', () => {
     // Ohne erfüllte Aufgabe bleibt der Tod ein Tod
     w = q.startFloor(5, 3); w.hero.iframes = 0; w.hero.hp = 0.001; w.damageHero(50, 0, 0); q.step(idle)
     expect(w.hero.dead).toBe(true)
+  })
+  it('Nachbarsuche und Hinweise laufen schon vor dem allerersten Schritt', () => {
+    const s = newSave(0); s.flags.push('tipp_laufen')
+    const q = new Session(s), w = q.startFloor(1, 3)
+    // Eine Endlosschleife ließe diesen Test hängen, deshalb zuerst der Zustand der Liste
+    expect([...(w as unknown as { head: Int32Array }).head].every((i) => i === -1)).toBe(true)
+    expect(w.near(w.hero.x, w.hero.z, 4)).toEqual([])
+    const t = new Tutorial(); t.start(q)
+    expect(() => t.hint(q)).not.toThrow()
   })
   it('Sieg zählt sofort: Lager oder Neuladen vor dem Tor nimmt ihn nicht weg', () => {
     const s = newSave(0); s.cleared = 4; s.next = 5; s.level = 20; s.companions.runa = { points: 1, nodes: {}, aktiv: true }

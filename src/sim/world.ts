@@ -85,7 +85,8 @@ export class World {
     this.rng = new Rng(seed)
     this.hpMult = hpAt(spec.floor) * spec.hpScale
     this.dmgMult = dmgAt(spec.floor) * spec.dmgScale
-    this.head = new Int32Array(grid.w * grid.h)
+    // -1 = leer. Mit 0 liefe near() vor dem ersten Schritt endlos im Kreis
+    this.head = new Int32Array(grid.w * grid.h).fill(-1)
     const s = spec.start
     this.hero = {
       x: s.x, z: s.z, px: s.x, pz: s.z, vx: 0, vz: 0, dir: -Math.PI / 2, hp: build.maxHp, dead: false,
