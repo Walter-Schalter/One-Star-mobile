@@ -527,7 +527,7 @@ export class Game {
     if (this.session.floor === 0) {
       const k = 1 - Math.exp(-dt * 6)
       this.focus.x += (hx - this.focus.x) * k; this.focus.z += (hz - this.focus.z) * k
-      this.camera.position.set(this.focus.x, 13.5, this.focus.z + 12.5)
+      this.camera.position.set(this.focus.x, 15.5, this.focus.z + 14.5)
       this.camera.lookAt(this.focus.x, 0.8, this.focus.z - 1.5)
       return
     }
