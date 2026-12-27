@@ -19,6 +19,10 @@ export interface FloorSpec {
   eliteChance: number
   /** gleichzeitig lebende Gegner: Beginn und nach etwa 90 s */
   alive: [number, number]
+  /** Platz des Fundstücks */
+  fund: { x: number; z: number } | null
+  /** Turmfluch im Endlos-Modus */
+  curse: string | null
 }
 
 export function updateDirector(w: World): void {
@@ -28,6 +32,7 @@ export function updateDirector(w: World): void {
   if (d.wave === 0) {
     d.wave = 1
     for (const l of s.leaders) { const e = w.spawn(l.kind, l.x, l.z, l.elite, true); if (e) for (let i = 0; i < 6; i++) { const p = w.freeSpot(l.x + w.rng.range(-3, 3), l.z + w.rng.range(-3, 3)); w.spawn('huscher', p.x, p.z) } }
+    if (s.fund) w.pickups.push({ id: w.id(), kind: 'fragment', x: s.fund.x, z: s.fund.z, px: s.fund.x, pz: s.fund.z, y: 0.3, vx: 0, vz: 0, vy: 0, amount: s.floor, magnet: false, t: 0 })
     if (s.boss) { const p = w.freeSpot(s.exit.x, s.exit.z); const e = w.spawn(s.boss, p.x, p.z); if (e) d.bossId = e.id }
   }
   if (o.have >= o.need) {

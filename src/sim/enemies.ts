@@ -71,7 +71,7 @@ function knockback(w: World, e: Enemy): void {
     return
   }
   // Gefrorene als Kegelkugeln
-  if (e.frozen > 0 && s > 6 && w.has('fr4')) for (const o of w.near(e.x, e.z, e.r + 0.3)) {
+  if ((e.frozen > 0 || e.chill > 0) && s > 6 && w.has('fr4')) for (const o of w.near(e.x, e.z, e.r + 0.3)) {
     if (o === e || o.cdB > w.time) continue
     o.cdB = w.time + 0.4
     w.hurt(o, w.skill('frostwoge').dmg * 1.6, 'stein', { fx: e.x, fz: e.z, knock: s * 0.8, pierce: true })
@@ -104,6 +104,8 @@ function brain(w: World, e: Enemy, dt: number): void {
   e.t -= dt
   e.cdA -= dt
   if (h.dead) { e.dir = turn(e.dir, to, dt * 2); return }
+  // Anführer der Jagd warten an ihrem Platz, bis jemand kommt
+  if (e.leader && d > 17 && e.hp >= e.maxHp) { e.dir = turn(e.dir, to, dt); return }
   const reach = e.r + 0.75 + (e.elite ? 0.4 : 0)
 
   const walk = (sign: number, sp = e.speed) => {

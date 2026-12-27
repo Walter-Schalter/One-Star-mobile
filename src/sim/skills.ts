@@ -475,6 +475,11 @@ export function updateFields(w: World, dt: number, input: Input): void {
         if (due) { f.tick = 0.5; if (w.d2(h.x, h.z, f.x, f.z) < f.r * f.r) w.heal(w.build.maxHp * f.power) }
         break
       case 'gefahr':
+        if (f.data === 1) {
+          const d = Math.hypot(h.x - f.x, h.z - f.z)
+          if (d < f.r && d > 0.5 && h.dodgeT <= 0 && h.thrust <= 0) w.dragHero(((f.x - h.x) / d) * 4.6 * dt, ((f.z - h.z) / d) * 4.6 * dt)
+          break
+        }
         if (due && w.d2(h.x, h.z, f.x, f.z) < (f.r + 0.2) ** 2 && f.t > 0.15) { if (h.dodgeT <= 0) w.damageHero(f.power, f.x, f.z); f.tick = 0.3 }
         break
       case 'eis': break

@@ -170,6 +170,7 @@ export class World {
       h.dodgeCharges--
       h.iframes = Math.max(h.iframes, 0.3)
       this.emit({ e: 'dodge', x: h.x, z: h.z, dx: h.dodgeDx, dz: h.dodgeDz })
+      if (this.threatened()) this.perfect()
     }
     let vx: number, vz: number
     if (h.thrust > 0) { vx = h.thrustDx * 30; vz = h.thrustDz * 30 }
@@ -192,10 +193,13 @@ export class World {
         if (ml > 0.1) h.dir = turn(h.dir, Math.atan2(mz, mx), DT * 14)
       }
     } else h.dir = Math.atan2(vz, vx)
+    // Tastendruck kurz merken: Wer beim Ausweichen oder Sekundenbruchteile zu früh drückt, wirkt trotzdem
+    for (let i = 0; i < 4; i++) this.castBuf[i] = input.cast[i] ? 0.25 : this.castBuf[i] - DT
     if (h.thrust <= 0 && h.dodgeT <= 0) {
       for (let i = 0; i < 4; i++) {
         const s = b.slots[i]
-        if (input.cast[i] && s && h.cd[i] <= 0 && !(s === 'klingenwirbel' && h.whirl > 0)) {
+        if (this.castBuf[i] > 0 && s && h.cd[i] <= 0 && !(s === 'klingenwirbel' && h.whirl > 0)) {
+          this.castBuf[i] = 0
           const cd = SKILLS[s].cd * (1 - b.haste)
           h.cd[i] = h.cdMax[i] = cd
           h.castT = SKILLS[s].ult ? 0.55 : 0.28
@@ -305,7 +309,18 @@ export class World {
     if (h.hp <= 0) this.heroDown()
     return true
   }
+  /** Schlägt genau jetzt etwas zu? Dann war das Ausweichen haarscharf. */
+  private threatened(): boolean {
+    const h = this.hero
+    for (const e of this.near(h.x, h.z, 1.6)) if (e.state === 'angriff' || (e.state === 'ziel' && e.t < 0.22 && e.kind !== 'werfer' && e.kind !== 'rufer')) return true
+    for (const t of this.telegraphs) if (t.hostile && t.dur - t.t < 0.28 && inTelegraph(t, h.x, h.z, 0.35)) return true
+    for (const p of this.projectiles) if (p.hostile && p.kind !== 'gegnerwurf' && this.d2(p.x, p.z, h.x, h.z) < 6) return true
+    return false
+  }
   private perfectCd = 0
+  private castBuf = [0, 0, 0, 0]
+  /** Kettenbrand: begrenzt die Zahl der Folgeexplosionen je Sekunde */
+  private chainT = 0
   private perfect(): void {
     if (this.time < this.perfectCd) return
     this.perfectCd = this.time + 1
@@ -357,7 +372,7 @@ export class World {
       dir: Math.atan2(this.hero.z - z, this.hero.x - x), r: d.r * scale, scale, hp, maxHp: hp,
       dmg: d.dmg * (q ? q.dmg : 1), speed: d.speed * (q ? q.speed : 1) * this.rng.range(0.88, 1.12), spawn: 0,
       burn: 0, burnDmg: 0, frozen: 0, chill: 0, stun: 0, shielded: 0, held: 0, state: 'lauf', t: 0, tx: 0, tz: 0,
-      los: true, losT: 0, flash: 0, dotSum: 0, dotN: 0, phase: this.rng.range(0, 6.28), bossPhase: 1, attack: '', dead: false, cdA: this.rng.range(0.5, 2.5), cdB: 0,
+      los: true, losT: 0, flash: 0, dotSum: 0, dotN: 0, phase: this.rng.range(0, 6.28), bossPhase: 1, attack: '', data: 0, dead: false, cdA: this.rng.range(0.5, 2.5), cdB: 0,
     }
     this.enemies.push(e)
     this.dir.spawned++
@@ -476,7 +491,7 @@ export class World {
     if (e.elite === 'spaltend') for (let i = 0; i < 6; i++) this.spawn('huscher', e.x + this.rng.range(-1, 1), e.z + this.rng.range(-1, 1))
     if (e.kind === 'sprenger' && !silent) this.after(0.12, () => this.kesselBlast(e.x, e.z, e.scale))
     if (e.frozen > 0 && this.has('fr1')) for (let i = 0; i < 4; i++) this.shoot('splitter', e.x, e.z, this.rng.range(0, 6.28), 15, this.skill('frostwoge').dmg * 0.6, { life: 0.4, pierce: 2, r: 0.35, element: 'frost', ignore: e.id })
-    if (e.burn > 0 && this.has('fb6')) this.after(0.14, () => this.explode(e.x, e.z, 2.3, this.skill('feuerball').dmg * 0.35, 'feuer', { big: 0, burn: true }))
+    if ((e.burn > 0 || element === 'feuer') && this.has('fb6') && this.chainT < this.time + 0.5) { this.chainT = Math.max(this.chainT, this.time) + 0.03; this.after(0.14, () => this.explode(e.x, e.z, 2.3, this.skill('feuerball').dmg * 0.35, 'feuer', { big: 0, burn: true })) }
     if (h.whirl > 0 && this.has('kw1') && h.whirlSpent < 7) h.whirl = Math.min(h.whirl + 0.09, 2.6)
     if (this.has('sw2')) {
       if (h.avatar <= 0 && ++this.avatarKills >= 80) { this.avatarKills = 0; h.avatar = 9; this.emit({ e: 'revive', how: 'avatar' }) }
@@ -739,6 +754,12 @@ export class World {
   startFall(e: Enemy): void {
     e.state = 'fall'; e.t = 0; e.vy = 1
     this.emit({ e: 'fall', x: e.x, z: e.z, kind: e.kind })
+  }
+  /** Zieht den Helden (Boss-Sog), ohne ihn vom Turm zu werfen. */
+  dragHero(dx: number, dz: number): void {
+    const h = this.hero
+    this.grid.resolve(h.x + dx, h.z + dz, 0.45, true, this.res)
+    h.x = this.res.x; h.z = this.res.z
   }
   wallNormal(): { x: number; z: number } { return { x: this.res.nx, z: this.res.nz } }
 }

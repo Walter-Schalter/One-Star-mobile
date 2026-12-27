@@ -120,6 +120,8 @@ export interface Enemy {
   /** Boss-Abschnitt 1..n */
   bossPhase: number
   attack: string
+  /** Zähler für Boss-Angriffe */
+  data: number
   dead: boolean
   /** eigene Abklingzeiten */
   cdA: number; cdB: number
