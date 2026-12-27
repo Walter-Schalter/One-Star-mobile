@@ -4,6 +4,7 @@ import { COMPANIONS } from '../src/data/companions'
 import { FLOORS } from '../src/data/floors'
 import { newSave, parse, serialize } from '../src/meta/save'
 import { testBuild } from '../src/meta/build'
+import { floorDef } from '../src/data/floors'
 import { Session } from '../src/meta/session'
 import { Tutorial } from '../src/ui/tutorial'
 import { DECO, FLOOR, PILLAR, VOID, WALL } from '../src/sim/grid'
@@ -157,6 +158,14 @@ describe('Ganzer Aufstieg', () => {
     for (let i = 0; i < 100; i++) q.learnable().forEach((t) => q.learn(t.id))
     expect(q.points()).toBeGreaterThan(0)
     expect(q.openPoints()).toBe(0)
+  })
+  it('Glockenläuten bringt deutlich mehr Rufer als andere Nächte', () => {
+    const share = (f: number) => { const m = floorDef(f).mix; return (m.find((q) => q.kind === 'rufer')?.w ?? 0) / m.reduce((n, q) => n + q.w, 0) }
+    const nights = Array.from({ length: 40 }, (_, i) => i + 11).filter((f) => f % 5)
+    const other = Math.max(...nights.filter((f) => floorDef(f).curse?.id !== 'glocken').map(share))
+    const bells = nights.filter((f) => floorDef(f).curse?.id === 'glocken')
+    expect(bells.length).toBeGreaterThan(0)
+    for (const f of bells) expect(share(f)).toBeGreaterThan(other * 2)
   })
   it('Endlos-Bosse werden gleichmäßig zäher, ohne Sprung', () => {
     const hp = (f: number) => { const w = new Session(newSave(0)).startFloor(f, 3); for (let t = 0; t < 30; t++) w.step(idle); return w.enemies.find((e) => w.isBoss(e))!.maxHp }

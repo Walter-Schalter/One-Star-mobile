@@ -155,6 +155,9 @@ export class Screens {
         // Verlässt man das Vollbild mit Esc, zieht der Schalter nach
         const follow = () => { if (!b.isConnected) document.removeEventListener('fullscreenchange', follow); else { val.vollbild = !!document.fullscreenElement; paint() } }
         document.addEventListener('fullscreenchange', follow)
+        // Lehnt der Browser das Vollbild ab, springt der Schalter zurück
+        const refused = () => { if (!b.isConnected) document.removeEventListener('fullscreenerror', refused); else if (val.vollbild) { val.vollbild = false; paint(); change() } }
+        document.addEventListener('fullscreenerror', refused)
       }
     }
     this.buttons(s.querySelector('nav')!, [{ text: 'Zurück', cls: 'haupt', onClick: onBack }])

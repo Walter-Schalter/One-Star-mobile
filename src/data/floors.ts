@@ -56,7 +56,8 @@ export function floorDef(floor: number): FloorDef & { curse?: Curse } {
   if (curse.id === 'flut') { d.alive = [90, 240]; if (d.kind === 'horde') d.need = 7000 }
   if (curse.id === 'riesen') d.elite = 0.8
   if (curse.id === 'glut') d.mix = [{ kind: 'huscher', w: 6 }, { kind: 'sprenger', w: 5 }, { kind: 'rammer', w: 0.8 }]
-  if (curse.id === 'glocken' && d.guard) d.guard = 220
-  if (curse.id === 'glocken') d.mix = [{ kind: 'huscher', w: 12 }, { kind: 'rufer', w: 0.6 }, { kind: 'schild', w: 1.6 }, { kind: 'werfer', w: 1 }]
+  // Rufer heilen und schützen, dafür sind alle schwächer (sim/floors.ts) und die Siegel schlechter bewacht
+  if (curse.id === 'glocken' && d.guard) d.guard = 180
+  if (curse.id === 'glocken') d.mix = [{ kind: 'huscher', w: 12 }, { kind: 'rufer', w: 1.8 }, { kind: 'schild', w: 1 }, { kind: 'werfer', w: 1 }]
   return d
 }

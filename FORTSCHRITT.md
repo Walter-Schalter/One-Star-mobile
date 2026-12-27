@@ -17,7 +17,7 @@ Alle Inhalte der Phasen 1 bis 7 sind gebaut und spielbar.
 
 ## Offen
 Nichts Pflichtiges. Ideen für später, falls Leon weitermachen will:
-- Endlos-Etagen mit dem Fluch „Glockenläuten“ dauern noch 6 bis 10 Minuten statt der geplanten 3 bis 5.
+- Einzelne Endlos-Etagen (19, dazu 30 und höher) dauern beim ersten Mal 6 bis 14 Minuten statt der geplanten 3 bis 5.
 - Boden im Kampf und im Lager noch abwechslungsreicher machen.
 
 ## Prüfungen durch frische Unteragenten
@@ -25,6 +25,7 @@ Nichts Pflichtiges. Ideen für später, falls Leon weitermachen will:
 2. Prüfung: Boss-Sieg ging vor dem Tor verloren, drei schwache Grafikstellen. Alles behoben.
 3. Prüfung: keine schweren Fehler, keine fehlenden Punkte, alle 7 Phasen bestanden.
 4. Prüfung der letzten Änderungen: fand ein mögliches Einfrieren nach dem Neuladen in Etage 1. Behoben, mit eigenem Test, danach 80 von 80 Starts in Ordnung. Urteil: bestanden.
+5. Prüfung durch einen neuen Agenten: keine schweren Fehler, keine fehlenden Pflichtpunkte. Urteil: bestanden. Seine Hinweise (Fluch „Glockenläuten“ zu schwach, Etage 30 zu zäh, Vollbild-Schalter bei Ablehnung) sind danach umgesetzt.
 
 ## Messwerte
 Testumgebung: Cloud-Rechner mit 4 Kernen, Chromium ohne Grafikkarte (Software-Grafik). Die Bildrate ist dort nicht aussagekräftig,
