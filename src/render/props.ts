@@ -228,7 +228,8 @@ export class Props {
   private mat<T extends THREE.Material>(m: T): T { this.mats.push(m); return m }
   private toon(): ToonSet { const t = makeToon(); this.toons.push(t); return t }
 
-  build(w: { seals: Seal[]; chests: Chest[]; exit: { x: number; z: number; open: boolean }; spec: { theme?: string } }): void {
+  build(w: { seals: Seal[]; chests: Chest[]; exit: { x: number; z: number; open: boolean }; spec: { theme?: string; boss?: string | null } }): void {
+    this.boss = !!w.spec.boss; this.rise = 0
     this.clear()
     const toon = this.toon()
     const disc = this.geo(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2))
@@ -356,6 +357,12 @@ export class Props {
     this.portal.uTime.value = time
     this.portal.uOpen.value = Math.min(1, Math.max(0, this.portal.uOpen.value + (open ? dt * 1.6 : -dt * 4)))
     if (this.lock) this.lock.visible = !open
+    // Im Bosskampf stünde das Tor mitten in der Arena: erst nach dem Sieg wächst es aus dem Boden
+    if (this.boss && this.gate) {
+      this.rise = open ? Math.min(1, this.rise + dt * 1.2) : 0
+      this.gate.visible = this.rise > 0
+      this.gate.position.y = -5.5 * (1 - this.rise) ** 2
+    }
     if (this.beam) this.beam.visible = open
     if (this.steps) this.steps.material = (open ? this.stepLight : this.stepDark)!
   }
@@ -368,5 +375,7 @@ export class Props {
     this.geos = []; this.mats = []; this.toons = []; this.seals = []; this.chests = []
   }
 
+  private boss = false
+  private rise = 0
   dispose(): void { this.clear(); this.scene.remove(this.root) }
 }
