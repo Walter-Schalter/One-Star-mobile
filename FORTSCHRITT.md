@@ -40,7 +40,7 @@ Für 60 Bilder pro Sekunde stehen je Bild 16,7 ms zur Verfügung, die Logik brau
 
 - **Stärker werden:** Etage 1 dauert beim ersten Mal 187 s, mit dem Stand nach Etage 10 noch 9,4 s, also rund 20-mal schneller.
 - **Etwas Neues** gibt es im Schnitt alle 0,4 Minuten.
-- **Browser-Lauf** mit echten Tasten: Etage 1 bis 10 geschafft, 37 Läufe, 6 Tode, nach jeder Etage und einmal mitten im Kampf neu geladen, keine Fehler.
+- **Browser-Lauf** mit echten Tasten: Etage 1 bis 10 geschafft, 29 Läufe, 4 Tode, nach jeder Etage und einmal mitten im Kampf neu geladen, keine Fehler. Danach änderten sich nur noch Endlos-Etagen und der Vollbild-Schalter.
 
 ## So wird geprüft
 - `npm run check`: Typprüfung, alle Tests, Build
