@@ -205,7 +205,7 @@ function brain(w: World, e: Enemy, dt: number): void {
         e.dir = turn(e.dir, to, dt * 5)
         if (e.t <= 0) {
           let n = 0
-          for (const o of w.near(e.x, e.z, 9)) if (o !== e && o.kind !== 'rufer' && n < 8) { o.shielded = 4.5; o.hp = Math.min(o.maxHp, o.hp + o.maxHp * 0.25); n++ }
+          for (const o of w.near(e.x, e.z, 9)) if (o !== e && o.kind !== 'rufer' && n < 8) { o.shielded = 4.5; o.hp = Math.min(o.maxHp, o.hp + o.maxHp * (o.leader ? 0.05 : 0.25)); n++ }
           for (let i = 0; i < (e.elite ? 9 : 5); i++) { const p = w.freeSpot(e.x + w.rng.range(-3, 3), e.z + w.rng.range(-3, 3)); w.spawn('huscher', p.x + w.rng.range(-0.8, 0.8), p.z + w.rng.range(-0.8, 0.8)) }
           w.emit({ e: 'enemyShot', x: e.x, z: e.z, kind: e.kind })
           e.state = 'pause'; e.t = 0.6; e.cdA = 6.5
