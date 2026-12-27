@@ -1,0 +1,86 @@
+// Regie einer Etage: Nachschub, Aufgabe, Ausgang.
+import { CELL, FLOOR } from './grid'
+import type { EliteAffix, EnemyKind, Objective } from './types'
+import { DT, type World } from './world'
+
+export interface FloorSpec {
+  floor: number
+  hpScale: number; dmgScale: number
+  start: { x: number; z: number }
+  exit: { x: number; z: number }
+  objective: Objective
+  seals: { x: number; z: number }[]
+  chests: { x: number; z: number }[]
+  /** Anführer der Jagd: Platz und Art */
+  leaders: { x: number; z: number; kind: EnemyKind; elite: EliteAffix }[]
+  boss: EnemyKind | null
+  /** Gegnermischung mit Gewicht */
+  mix: { kind: EnemyKind; w: number }[]
+  eliteChance: number
+  /** gleichzeitig lebende Gegner: Beginn und nach etwa 90 s */
+  alive: [number, number]
+}
+
+export function updateDirector(w: World): void {
+  const s = w.spec, o = w.objective, d = w.dir, h = w.hero
+  if (o.done || h.dead) return
+  d.t += DT
+  if (d.wave === 0) {
+    d.wave = 1
+    for (const l of s.leaders) { const e = w.spawn(l.kind, l.x, l.z, l.elite, true); if (e) for (let i = 0; i < 6; i++) { const p = w.freeSpot(l.x + w.rng.range(-3, 3), l.z + w.rng.range(-3, 3)); w.spawn('huscher', p.x, p.z) } }
+    if (s.boss) { const p = w.freeSpot(s.exit.x, s.exit.z); const e = w.spawn(s.boss, p.x, p.z); if (e) d.bossId = e.id }
+  }
+  if (o.have >= o.need) {
+    o.done = true
+    w.emit({ e: 'objective', done: true })
+    // Der Rest der Horde zerplatzt nacheinander
+    const rest = w.enemies.filter((e) => !e.dead)
+    rest.forEach((e, i) => w.after(0.25 + i * Math.min(0.02, 1.2 / rest.length), () => { if (!e.dead) w.kill(e, 'klinge', h.x, h.z, 1) }))
+    w.after(1.2, () => { w.exit.open = true; w.emit({ e: 'exit', x: w.exit.x, z: w.exit.z }) })
+    return
+  }
+  let alive = 0
+  for (const e of w.enemies) if (!e.dead && e.state !== 'fall') alive++
+  const ramp = Math.min(1, d.t / 90)
+  let want = s.alive[0] + (s.alive[1] - s.alive[0]) * ramp
+  // Wer schnell tötet, bekommt sofort mehr
+  if (s.alive[1] > 0) want += Math.min(140, w.streak * 0.6)
+  d.cd -= DT
+  if (d.cd > 0 || alive >= want) return
+  const lack = want - alive
+  const n = Math.max(3, Math.min(34, Math.ceil(lack * 0.6)))
+  spawnPack(w, n)
+  d.cd = lack > want * 0.5 ? 0.35 : 1.3
+}
+
+/** Eine Gruppe erscheint außerhalb des direkten Umfelds, aber auf erreichbarem Boden. */
+export function spawnPack(w: World, n: number): void {
+  const g = w.grid, h = w.hero, s = w.spec
+  let best = -1
+  for (let i = 0; i < 40 && best < 0; i++) {
+    const cx = w.rng.int(0, g.w - 1), cz = w.rng.int(0, g.h - 1)
+    if (g.at(cx, cz) !== FLOOR) continue
+    const dd = g.dist[cz * g.w + cx], e = Math.hypot((cx + 0.5) * CELL - h.x, (cz + 0.5) * CELL - h.z)
+    if (dd >= 5 && dd <= 14 && e > 9 && e < 21) best = cz * g.w + cx
+  }
+  if (best < 0) {
+    const c: number[] = []
+    for (let i = 0; i < g.cells.length; i++) if (g.cells[i] === FLOOR && g.dist[i] !== 65535 && g.dist[i] >= 4 && g.dist[i] <= 24) c.push(i)
+    if (!c.length) return
+    best = w.rng.pick(c)
+  }
+  const bx = ((best % g.w) + 0.5) * CELL, bz = (Math.floor(best / g.w) + 0.5) * CELL
+  let total = 0
+  for (const m of s.mix) total += m.w
+  // Schwere Gegner einzeln, der Rest der Gruppe sind Huscher
+  let elite = w.rng.chance(s.eliteChance * Math.min(1, n / 10))
+  for (let i = 0; i < n; i++) {
+    let kind: EnemyKind = 'huscher', q = w.rng.next() * total
+    for (const m of s.mix) { q -= m.w; if (q <= 0) { kind = m.kind; break } }
+    const a = w.rng.range(0, 6.28), r = Math.sqrt(w.rng.next()) * (1.5 + n * 0.16)
+    let x = bx + Math.cos(a) * r, z = bz + Math.sin(a) * r
+    if (!g.walkable(x, z) || g.distAt(x, z) === 65535) { x = bx + w.rng.range(-0.8, 0.8); z = bz + w.rng.range(-0.8, 0.8) }
+    w.spawn(kind, x, z, elite ? w.rng.pick(['riesig', 'brennend', 'flink', 'spaltend'] as const) : null)
+    elite = false
+  }
+}

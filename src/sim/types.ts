@@ -109,6 +109,8 @@ export interface Enemy {
   t: number
   /** gespeicherte Angriffsrichtung/Ziel */
   tx: number; tz: number
+  /** freie Sicht zum Ziel (zwischengespeichert) */
+  los: boolean; losT: number
   /** Treffer-Aufblitzen, zählt runter */
   flash: number
   /** Laufphase für Animation */
