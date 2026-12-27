@@ -410,3 +410,5 @@ kbd {
 .hud-unten .hud-leben .stufe { width: max(56px, calc(60 * var(--ui))); height: max(56px, calc(60 * var(--ui))); margin-block: calc(-18 * var(--ui)); }
 /* „Stufe“ steht als Fähnchen über der Raute, darin nur die Zahl */
 .hud-unten .hud-leben .stufe small { position: absolute; bottom: calc(100% - 6px); margin: 0; text-shadow: 0 0 3px #120a1c, 0 0 3px #120a1c, 0 1px 4px #120a1c; }
+/* Symbole mitten im Text einer Meldung bleiben in der Zeile */
+.meldung > div .ic { display: inline-block; width: 1.4em; height: 1.4em; vertical-align: -.35em; }

@@ -495,7 +495,7 @@ export class Game {
   private newsText(n: Session['news'][number]): { html: string; art: 'stufe' | 'neu' } | null {
     const neu = (html: string) => ({ html, art: 'neu' as const })
     switch (n.k) {
-      case 'stufe': return { html: `${icon('stern')} <b>Stufe ${n.level}</b> · Taste T: Skilltree`, art: 'stufe' }
+      case 'stufe': return { html: `<b>Stufe ${n.level}</b> · Taste T: Skilltree`, art: 'stufe' }
       case 'kombo': return neu(`${icon('buch')} Neue Kombo: <b>${COMBOS[n.id as keyof typeof COMBOS].name}</b>`)
       case 'skill': return neu(`${skillIcon(n.id)} Neue Fähigkeit: <b>${SKILLS[n.id].name}</b>`)
       case 'waffe': return neu(`${icon('amboss')} Neue Waffe: <b>${WEAPONS[n.id as keyof typeof WEAPONS].name}</b>`)
