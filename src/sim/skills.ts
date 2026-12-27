@@ -70,7 +70,8 @@ export function castSkill(w: World, id: SkillId, ax: number, az: number, slot: n
       break
     }
     case 'klingenwirbel': {
-      h.whirl = 2.2; h.whirlSpent = 0
+      // Als Echo läuft der Wirbel entsprechend länger
+      h.whirl = slot < 0 ? h.whirl + 2.2 : 2.2; h.whirlSpent = 0
       break
     }
     case 'donnerstoss': {
@@ -468,7 +469,7 @@ export function updateFields(w: World, dt: number, input: Input): void {
         break
       }
       case 'dampf':
-        if (due) { f.tick = 0.35; for (const e of w.near(f.x, f.z, f.r)) { w.hurt(e, f.power, 'stein', { dot: true, pierce: true }); e.stun = Math.max(e.stun, 0.15) } }
+        if (due) { f.tick = 0.35; for (const e of w.near(f.x, f.z, f.r)) { w.hurt(e, f.power, 'stein', { dot: true, pierce: true }); if (!w.isBoss(e)) e.stun = Math.max(e.stun, 0.15) } }
         break
       case 'nachbild':
         if (f.t >= f.life) w.explode(f.x, f.z, f.r, f.power, 'raum', { big: 2, knock: 12 })

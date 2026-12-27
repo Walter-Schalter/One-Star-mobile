@@ -62,7 +62,7 @@ export function playFloor(s: Session, floor: number, seed: number, skill = 0.5, 
     s.drain([])
   }
   const won = w.left
-  if (won) s.finishFloor()
+  if (won) { s.finishFloor(); s.save.flags.push('nach_' + floor) }
   return { floor, won, time: w.time, kills: w.kills, level: s.save.level, maxAlive, maxHit, hpMin, news: s.news.slice() }
 }
 

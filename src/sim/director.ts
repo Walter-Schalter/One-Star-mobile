@@ -33,7 +33,7 @@ export interface FloorSpec {
 
 export function updateDirector(w: World): void {
   const s = w.spec, o = w.objective, d = w.dir, h = w.hero
-  if (o.done || h.dead) return
+  if (o.done || (h.dead && o.have < o.need)) return
   d.t += DT
   if (d.wave === 0) {
     d.wave = 1
@@ -44,7 +44,10 @@ export function updateDirector(w: World): void {
   if (o.have >= o.need) {
     o.done = true
     w.emit({ e: 'objective', done: true })
-    // Der Rest der Horde zerplatzt nacheinander
+    // Alles Feindliche erlischt, der Rest der Horde zerplatzt nacheinander
+    for (const f of w.fields) if (f.kind === 'gefahr') f.life = Math.min(f.life, f.t + 0.05)
+    w.telegraphs = w.telegraphs.filter((t) => !t.hostile)
+    w.projectiles = w.projectiles.filter((p) => !p.hostile)
     const rest = w.enemies.filter((e) => !e.dead)
     rest.forEach((e, i) => w.after(0.25 + i * Math.min(0.02, 1.2 / rest.length), () => { if (!e.dead) w.kill(e, 'klinge', h.x, h.z, 1) }))
     w.after(1.2, () => { w.exit.open = true; w.emit({ e: 'exit', x: w.exit.x, z: w.exit.z }) })

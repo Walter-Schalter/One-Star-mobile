@@ -78,6 +78,49 @@ describe('Ganzer Aufstieg', () => {
     expect(q.checkpoint()).toBe(16)
     for (const f of [11, 12, 13, 14, 16]) { const w = q.startFloor(f, 5); for (let t = 0; t < 600; t++) q.step(idle); expect(w.enemies.length).toBeGreaterThan(5) }
   })
+  it('eine alte Etage wiederholen nimmt nie eine schon erreichte weg', () => {
+    const s = newSave(0); s.cleared = 7; s.next = 8
+    const q = new Session(s); q.startFloor(1, 3); q.finishFloor()
+    expect(q.floors()).toContain(8)
+    expect(q.suggested()).toBe(8)
+  })
+  it('Vorschau auf dem Titelbild verstellt den Checkpoint nicht', () => {
+    const s = newSave(0); s.cleared = 11; s.next = null
+    const q = new Session(s); q.startFloor(10, 3)
+    expect(q.suggested()).toBe(11)
+  })
+  it('erfüllte Aufgabe heißt gewonnen: kein Tod mehr, auch nicht im selben Moment', () => {
+    const s = newSave(0); s.cleared = 4; s.next = 5; s.level = 20
+    const q = new Session(s); let w = q.startFloor(5, 3)
+    for (let t = 0; t < 120; t++) q.step(idle)
+    // Boss und Held fallen im selben Schritt
+    const boss = w.enemies.find((e) => w.isBoss(e))!
+    w.after(0.001, () => { w.hero.iframes = 0; w.hero.hp = 0.001; w.damageHero(50, boss.x, boss.z); w.kill(boss, 'klinge', w.hero.x, w.hero.z) })
+    q.step(idle); q.step(idle)
+    expect(w.objective.done).toBe(true)
+    expect(w.hero.dead).toBe(false)
+    // Danach kann ihm nichts mehr etwas anhaben, und es kommt nichts nach
+    for (let i = 0; i < 6; i++) w.kesselBlast(w.hero.x, w.hero.z, 1)
+    for (let t = 0; t < 300; t++) q.step(idle)
+    expect(w.hero.dead).toBe(false)
+    expect(w.enemies.length).toBe(0)
+    expect(w.exit.open).toBe(true)
+    // Bosse lassen Material da, vor allem Wächterherzen
+    q.finishFloor()
+    for (const k of ['waechterherz', 'splitter', 'glutkern', 'leerenstaub', 'klingenstahl'] as const) expect(s.mats[k]).toBeGreaterThanOrEqual(12)
+    // Ohne erfüllte Aufgabe bleibt der Tod ein Tod
+    w = q.startFloor(5, 3); w.hero.iframes = 0; w.hero.hp = 0.001; w.damageHero(50, 0, 0); q.step(idle)
+    expect(w.hero.dead).toBe(true)
+  })
+  it('Endlos-Bosse werden gleichmäßig zäher, ohne Sprung', () => {
+    const hp = (f: number) => { const w = new Session(newSave(0)).startFloor(f, 3); for (let t = 0; t < 30; t++) w.step(idle); return w.enemies.find((e) => w.isBoss(e))!.maxHp }
+    for (const f of [15, 20, 25]) { const r = hp(f + 5) / hp(f); expect(r).toBeGreaterThan(4); expect(r).toBeLessThan(12) }
+  })
+  it('Neue Fähigkeiten starten nahe am besten Rang', () => {
+    const s = newSave(0); s.skills.feuerball = 9
+    new Session(s).unlockSkill('sog')
+    expect(s.skills.sog).toBe(7)
+  })
   it('Tod behält alles und wählt den Checkpoint vor', () => {
     const s = newSave(0); s.cleared = 7; s.level = 20; s.mats.splitter = 55
     const q = new Session(s); const w = q.startFloor(8, 3)

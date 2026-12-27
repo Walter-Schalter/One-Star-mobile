@@ -3,11 +3,11 @@ import type { Companion, CompanionId, Enemy } from './types'
 import { DT, turn, type World } from './world'
 
 const RESPAWN = 8
-interface Mind { cd: Record<string, number>; ults: number; combos: number; walls: number; revived: boolean; say: number; low: boolean; start: boolean; roll: number; rx: number; rz: number }
+interface Mind { cd: Record<string, number>; ults: number; combos: number; walls: number; revived: boolean; say: number; low: boolean; start: boolean; won: boolean; roll: number; rx: number; rz: number }
 const minds = new WeakMap<Companion, Mind>()
 const mindOf = (c: Companion): Mind => {
   let m = minds.get(c)
-  if (!m) minds.set(c, (m = { cd: {}, ults: 0, combos: 0, walls: 0, revived: false, say: 0, low: false, start: false, roll: 0, rx: 0, rz: 0 }))
+  if (!m) minds.set(c, (m = { cd: {}, ults: 0, combos: 0, walls: 0, revived: false, say: 0, low: false, start: false, won: false, roll: 0, rx: 0, rz: 0 }))
   return m
 }
 
@@ -76,6 +76,8 @@ function talk(w: World, c: Companion, m: Mind): void {
   m.low = low
   if (w.combos !== m.combos) { m.combos = w.combos; if (w.rng.chance(0.12)) say(w, c, 'kombo') }
   if (w.walls > m.walls + 5) { if (w.rng.chance(0.3)) say(w, c, 'wand'); m.walls = w.walls }
+  if (w.objective.done && !m.won) { m.won = true; if (w.rng.chance(0.6)) say(w, c, 'sieg', true) }
+  if (m.say <= 0 && !w.spec.boss && w.near(c.x, c.z, 11).some((e) => e.elite && !e.dead) && w.rng.chance(0.004)) say(w, c, 'elite')
 }
 function onUlt(w: World, c: Companion, m: Mind): boolean {
   if (w.ults === m.ults) return false

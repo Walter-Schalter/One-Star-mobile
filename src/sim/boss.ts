@@ -11,7 +11,7 @@ export function updateBoss(w: World, e: Enemy, edt: number): void {
     w.emit({ e: 'ring', x: e.x, z: e.z, r: 14, element: e.kind === 'waechter' ? 'stein' : 'raum' })
     // Atempause mit Herz, dann geht es härter weiter
     w.drop('herz', h.x, h.z, 1)
-    e.state = 'pause'; e.t = 1.4; e.attack = ''
+    e.state = 'pause'; e.t = 1.4; e.attack = ''; e.y = 0
     adds(w, e, phase === 2 ? 14 : 24)
   }
   if (h.dead) return

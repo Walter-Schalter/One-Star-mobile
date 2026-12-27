@@ -5,7 +5,7 @@ import type {
   Build, Chest, ComboId, Companion, EliteAffix, Element, Enemy, EnemyKind, Field, FieldKind, GameEvent, Hero, Input,
   MaterialId, Objective, Pickup, PickupKind, ProjKind, Projectile, Seal, SkillId, Telegraph,
 } from './types'
-import { DMG_GROWTH, ELITE, ENEMIES, HP_GROWTH } from '../data/enemies'
+import { dmgAt, ELITE, ENEMIES, hpAt } from '../data/enemies'
 import { RANK_DMG, SKILLS, rankSize } from '../data/skills'
 import { WEAPONS } from '../data/weapons'
 import { castSkill, updateFields, updateProjectiles, updateSkills } from './skills'
@@ -83,8 +83,8 @@ export class World {
 
   constructor(public grid: Grid, public build: Build, public spec: FloorSpec, seed: number) {
     this.rng = new Rng(seed)
-    this.hpMult = Math.pow(HP_GROWTH, spec.floor - 1) * spec.hpScale
-    this.dmgMult = Math.pow(DMG_GROWTH, spec.floor - 1) * spec.dmgScale
+    this.hpMult = hpAt(spec.floor) * spec.hpScale
+    this.dmgMult = dmgAt(spec.floor) * spec.dmgScale
     this.head = new Int32Array(grid.w * grid.h)
     const s = spec.start
     this.hero = {
@@ -156,6 +156,7 @@ export class World {
     this.updateTelegraphs(edt)
     this.updatePickups()
     updateDirector(this)
+    if (this.dying) { this.dying = false; if (this.objective.done) this.hero.hp = 1; else this.heroDown() }
     if (this.streakT > 0 && (this.streakT -= DT) <= 0) this.streak = 0
     for (const k in this.comboCd) this.comboCd[k as ComboId]! -= DT
     let n = 0
@@ -316,7 +317,8 @@ export class World {
 
   damageHero(mult: number, fx: number, fz: number): boolean {
     const h = this.hero
-    if (h.dead) return false
+    // Aufgabe erfüllt: Der Sieg gehört dem Spieler, nichts kann ihn mehr nehmen
+    if (h.dead || this.objective.done) return false
     if (h.iframes > 0 || h.thrust > 0) {
       if (h.dodgeT > 0 || (h.iframes > 0 && h.hurtT <= 0)) this.perfect()
       return false
@@ -329,7 +331,7 @@ export class World {
     h.hurtT = 0.4
     const l = Math.hypot(h.x - fx, h.z - fz) || 1
     this.emit({ e: 'heroHit', dmg, dx: (h.x - fx) / l, dz: (h.z - fz) / l })
-    if (h.hp <= 0) this.heroDown()
+    if (h.hp <= 0) this.dying = true
     return true
   }
   /** Brumm fängt einen Teil des Schadens ab (Knoten „Das übernehme ich“). */
@@ -349,6 +351,8 @@ export class World {
     for (const p of this.projectiles) if (p.hostile && p.kind !== 'gegnerwurf' && this.d2(p.x, p.z, h.x, h.z) < 6) return true
     return false
   }
+  /** Leben auf null: entschieden wird am Ende des Schritts, damit ein gleichzeitiger Sieg zählt */
+  private dying = false
   private perfectCd = 0
   private castBuf = [0, 0, 0, 0]
   private dodgeBuf = 0
@@ -396,9 +400,10 @@ export class World {
 
   // ───────────────────────── Gegner ─────────────────────────
   spawn(kind: EnemyKind, x: number, z: number, elite: EliteAffix | null = null, leader = false): Enemy | null {
+    if (this.objective.done) return null
     if (this.enemies.length >= MAX_ENEMIES) return null
     const d = ENEMIES[kind], q = elite ? ELITE[elite] : null
-    const hp = d.hp * this.hpMult * (q ? q.hp : 1) * (leader ? 8 : 1)
+    const hp = d.hp * this.hpMult * (q ? q.hp : 1) * (leader ? 11 : 1)
     const scale = (q ? q.scale : 1) * (leader ? 1.15 : 1)
     const e: Enemy = {
       id: this.ids++, kind, elite, leader, x, z, px: x, pz: z, vx: 0, vz: 0, kx: 0, kz: 0, y: 0, vy: 0,
@@ -520,12 +525,16 @@ export class World {
     if (d.drop !== 'splitter' && this.rng.chance(0.25)) this.drop('splitter', e.x, e.z, 1)
     if (e.elite) { this.drop('waechterherz', e.x, e.z, e.leader ? 2 : 1); this.drop('splitter', e.x, e.z, 5); if (d.drop && d.drop !== 'splitter') this.drop(d.drop, e.x, e.z, 3) }
     if (this.rng.chance(e.elite ? 1 : 0.008 + (h.hp < this.build.maxHp * 0.4 ? 0.02 : 0))) this.drop('herz', e.x, e.z, 1)
+    if (this.isBoss(e)) {
+      const m: [PickupKind, number][] = [['waechterherz', 4], ['splitter', 14], ['glutkern', 5], ['leerenstaub', 5], ['klingenstahl', 5]]
+      for (const [k, n] of m) for (let i = 0; i < 3; i++) this.drop(k, e.x + this.rng.range(-2, 2), e.z + this.rng.range(-2, 2), n)
+    }
     // Folgen
     if (e.elite === 'spaltend' && !silent) for (let i = 0; i < 6; i++) this.spawn('huscher', e.x + this.rng.range(-1, 1), e.z + this.rng.range(-1, 1))
     if (e.kind === 'sprenger' && !silent) this.after(0.12, () => this.kesselBlast(e.x, e.z, e.scale))
     if (e.frozen > 0 && this.has('fr1')) for (let i = 0; i < 4; i++) this.shoot('splitter', e.x, e.z, this.rng.range(0, 6.28), 15, this.skill('frostwoge').dmg * 0.6, { life: 0.4, pierce: 2, r: 0.35, element: 'frost', ignore: e.id })
     if ((e.burn > 0 || element === 'feuer') && this.has('fb6') && this.chainT < this.time + 0.5) { this.chainT = Math.max(this.chainT, this.time) + 0.03; this.after(0.14, () => this.explode(e.x, e.z, 2.3, this.skill('feuerball').dmg * 0.35, 'feuer', { big: 0, burn: true })) }
-    if (h.whirl > 0 && this.has('kw1') && h.whirlSpent < 7) h.whirl = Math.min(h.whirl + 0.09, 2.6)
+    if (h.whirl > 0 && this.has('kw1') && h.whirlSpent < 7) h.whirl = Math.max(h.whirl, Math.min(h.whirl + 0.09, 2.6))
     if (this.has('sw2')) {
       if (h.avatar <= 0 && ++this.avatarKills >= 80) { this.avatarKills = 0; h.avatar = 9; this.emit({ e: 'revive', how: 'avatar' }) }
     }

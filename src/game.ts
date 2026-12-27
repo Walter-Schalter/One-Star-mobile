@@ -191,7 +191,7 @@ export class Game {
   private showTransfer(back: () => void): void {
     this.screens.transfer({
       onExport: () => this.download(this.exportSave(), `turmbrecher-stufe-${this.session.save.level}.json`),
-      onImport: (f) => this.importFile(f),
+      onImport: (f) => this.importFile(f, back),
       onNew: () => { this.newGame(); this.showTitle() }, onBack: back,
     })
   }
@@ -202,9 +202,14 @@ export class Game {
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 5000)
   }
-  private async importFile(f: File): Promise<string | null> {
-    if (!this.importSave(await f.text())) return 'Diese Datei ist kein lesbarer Turmbrecher-Spielstand.'
-    this.showTitle()
+  private async importFile(f: File, back?: () => void): Promise<string | null> {
+    const raw = await f.text(), r = parse(raw)
+    if (!r.ok) return 'Diese Datei ist kein lesbarer Turmbrecher-Spielstand.'
+    const load = () => { this.importSave(raw); this.showTitle() }
+    const own = this.session.save
+    // Ein weit gespielter Stand wird nie ohne Rückfrage ersetzt
+    if (!back || own.spielzeit < 30) load()
+    else this.screens.confirm(`Der geladene Stand hat Stufe ${r.save.level} und ${r.save.cleared} geschaffte Etagen. Dein jetziger Stand (Stufe ${own.level}, ${own.cleared} Etagen) wird dadurch ersetzt.`, 'Ja, ersetzen', 'Abbrechen', (ok) => ok ? load() : this.showTransfer(back))
     return null
   }
   private flag(id: string): void { const f = this.session.save.flags; if (!f.includes(id)) { f.push(id); this.session.dirty = true } }
@@ -268,7 +273,10 @@ export class Game {
     this.hud.show(false)
     this.audio.music('lager')
     this.saveNow()
-    if (tab) this.openMenu(tab)
+    // Wurde das Spiel mitten in einer Szene geschlossen, wird sie hier nachgeholt
+    const n = this.session.save.cleared
+    if (NACH_ETAGE[n] && !this.session.save.flags.includes('nach_' + n)) this.afterFloor(n, () => this.enterCamp(tab))
+    else if (tab) this.openMenu(tab)
   }
   private openMenu(tab?: TabId): void {
     const camp = this.state === 'lager'
@@ -359,20 +367,22 @@ export class Game {
           { label: 'Materialien', value: `+${formatZahl(mats)}`, icon: 'splitter' },
         ],
         buttons: won
-          ? [{ text: 'Weiter hoch', primary: true, onClick: () => this.play(this.session.save.next ?? n + 1) }, { text: 'Ins Lager', onClick: () => this.enterCamp() }]
+          ? [{ text: 'Weiter hoch', primary: true, onClick: () => this.play(n + 1) }, { text: 'Ins Lager', onClick: () => this.enterCamp() }]
           : [{ text: 'Ins Lager', primary: true, onClick: () => this.enterCamp() }, { text: `Etage ${this.session.suggested()} von vorn`, onClick: () => this.play(this.session.suggested()) }],
       })
       for (const q of news.slice(-6)) this.hud.toast(q.html, 'neu')
     }
-    const id = 'nach_' + n
-    if (won && NACH_ETAGE[n] && !this.session.save.flags.includes(id)) {
-      this.talk(NACH_ETAGE[n], () => {
-        this.flag(id)
-        if (n !== 10) { show(); return }
-        this.audio.music('titel')
-        this.dialog.text(ENDE, () => { this.audio.music('nacht'); this.talk(NACH_ENDE, show) })
-      })
-    } else show()
+    if (won && NACH_ETAGE[n] && !this.session.save.flags.includes('nach_' + n)) this.afterFloor(n, show)
+    else show()
+  }
+  /** Szene nach einer Etage. Als gesehen gilt sie erst, wenn sie ganz durch ist. */
+  private afterFloor(n: number, done: () => void): void {
+    const end = () => { this.flag('nach_' + n); this.saveNow(); done() }
+    this.talk(NACH_ETAGE[n], () => {
+      if (n !== 10) { end(); return }
+      this.audio.music('titel')
+      this.dialog.text(ENDE, () => { this.audio.music('nacht'); this.talk(NACH_ENDE, end) })
+    })
   }
   private onKey(code: string): void {
     if (this.dialog.isOpen || this.menu.isOpen) return

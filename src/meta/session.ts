@@ -39,7 +39,6 @@ export class Session {
     this.world = new World(grid, computeBuild(this.save), spec, seed)
     this.gains = { xp: 0, levels: 0, mats: {}, kills: 0 }
     this.seen = 0
-    if (n <= this.save.cleared + 1) this.save.next = Math.max(n, this.save.next ?? 0) || n
     return this.world
   }
   /** Das Lager als friedliche Welt ohne Gegner. */
@@ -104,7 +103,8 @@ export class Session {
     for (; this.seen < ev.length; this.seen++) this.apply(ev[this.seen])
     const first = this.floor > s.cleared
     s.cleared = Math.max(s.cleared, this.floor)
-    s.next = this.floor + 1
+    // Wiederholen einer alten Etage nimmt nie eine schon erreichte weg
+    s.next = Math.max(s.next ?? 0, this.floor + 1)
     this.dirty = true
     const found = FOUND_SKILLS[this.floor]
     if (found) this.unlockSkill(found)
@@ -128,7 +128,7 @@ export class Session {
   }
   /** Checkpoints: Etage 1 und 6, im Endlos-Modus alle 5 Etagen. */
   checkpoint(): number { return this.save.cleared >= 5 ? Math.floor(this.save.cleared / 5) * 5 + 1 : 1 }
-  suggested(): number { return this.save.next ?? this.checkpoint() }
+  suggested(): number { return Math.max(this.save.next ?? 0, this.checkpoint()) }
 
   // ───────────── Schmiede ─────────────
   canPay(c: Cost): boolean { return Object.entries(c).every(([k, v]) => this.save.mats[k as MaterialId] >= v!) }
@@ -229,7 +229,8 @@ export class Session {
   }
   unlockSkill(id: SkillId): void {
     if (this.save.skills[id]) return
-    this.save.skills[id] = 1
+    // Neues ist sofort brauchbar: zwei Ränge unter der besten Fähigkeit
+    this.save.skills[id] = Math.max(1, ...Object.values(this.save.skills).map((r) => r! - 2))
     const free = this.save.slots.indexOf(null)
     if (free >= 0) this.save.slots[free] = id
     this.news.push({ k: 'skill', id })
