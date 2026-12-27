@@ -56,14 +56,17 @@ export function updateDirector(w: World): void {
   const ramp = Math.min(1, d.t / 90)
   let want = s.alive[0] + (s.alive[1] - s.alive[0]) * ramp
   // Wer schnell tötet, bekommt sofort mehr
-  if (s.alive[1] > 0) want += w.might > 3 ? Math.min(170, 20 * w.might) : Math.min(30, w.streak * 0.15)
+  // Wer der Etage entwachsen ist, bekommt mehr und schnelleren Nachschub: Schwache Horden schmelzen, statt auf sich warten zu lassen
+  const over = Math.max(0, w.might - 1.4)
+  if (s.alive[1] > 0) want += Math.min(170, 24 * over) + (w.might > 3 ? 0 : Math.min(30, w.streak * 0.15))
   d.cd -= DT
   // Siegel sind bewacht: Steht der Held davor, kommt der Nachschub von allen Seiten
   if (d.cd > 0 || alive >= want) return
   const lack = want - alive
-  const n = Math.max(3, Math.min(w.might > 3 ? 45 : 34 / (s.pace * s.pace), Math.ceil(lack * 0.6)))
+  const pace = Math.max(0.6, s.pace - over)
+  const n = Math.max(3, Math.min(w.might > 3 ? 45 : 34 / (pace * pace), Math.ceil(lack * 0.6)))
   spawnPack(w, n)
-  d.cd = w.might > 3 ? (lack > want * 0.4 ? 0.2 : 0.6) : (lack > want * 0.5 ? 1.1 : 1.8) * s.pace
+  d.cd = w.might > 3 ? (lack > want * 0.4 ? 0.2 : 0.6) : (lack > want * 0.5 ? 1.1 : 1.8) * pace
 }
 
 /** Eine Gruppe erscheint außerhalb des direkten Umfelds, aber auf erreichbarem Boden. */

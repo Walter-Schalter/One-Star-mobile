@@ -130,6 +130,8 @@ export class Game {
     const save = () => { if (this.state !== 'titel') this.saveNow() }
     addEventListener('storage', (e) => { if (e.key === KEY && this.state !== 'titel') this.saveNow() })
     addEventListener('pagehide', save)
+    // Ein Klick in ein anderes Fenster soll niemanden umbringen
+    addEventListener('blur', () => { if (this.state === 'spiel' && TEMPO === 1) this.pause() })
     document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (this.state === 'spiel' && TEMPO === 1) this.pause(); this.audio.suspend() } else this.audio.resume() })
   }
 

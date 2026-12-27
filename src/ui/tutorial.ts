@@ -18,14 +18,16 @@ const STEPS: (Step | { id: string; text(s: Session): string; when(s: Session): b
 export class Tutorial {
   private cur: (typeof STEPS)[number] | null = null
   private shown = 0
-  start(_s: Session): void { this.cur = null }
+  /** Hinweise, die lange unbeachtet blieben: erst kommen die anderen dran */
+  private late: string[] = []
+  start(_s: Session): void { this.cur = null; this.late = [] }
   hint(s: Session): string | null {
     const seen = (id: string) => s.save.flags.includes('tipp_' + id)
     if (this.cur) {
       if (s.world.time - this.shown > 0.8 && this.cur.done(s)) { s.save.flags.push('tipp_' + this.cur.id); this.cur = null }
-      else if (s.world.time - this.shown > 25) this.cur = null
+      else if (s.world.time - this.shown > 20) { this.late.push(this.cur.id); this.cur = null }
     }
-    if (!this.cur) { this.cur = STEPS.find((q) => !seen(q.id) && q.when(s)) ?? null; this.shown = s.world.time }
+    if (!this.cur) { this.cur = STEPS.find((q) => !seen(q.id) && !this.late.includes(q.id) && q.when(s)) ?? null; this.shown = s.world.time }
     return this.cur ? (typeof this.cur.text === 'string' ? this.cur.text : this.cur.text(s)) : null
   }
 }
