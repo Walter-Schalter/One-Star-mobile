@@ -102,12 +102,15 @@ export class SaveStore {
   locked = false
   /** letzter Schreibfehler, für einen Hinweis im Spiel */
   failed = false
+  /** Ein anderes Fenster hat inzwischen gespeichert: dieses hier darf nichts mehr überschreiben */
+  foreign = false
   private lastBackup = 0
+  private known: string | null = null
   constructor(private st: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>) {}
 
   load(now = Date.now()): LoadResult {
     let raw: string | null = null, back: string | null = null
-    try { raw = this.st.getItem(KEY); back = this.st.getItem(BACKUP) } catch { this.failed = true; return { status: 'neu', save: newSave(now) } }
+    try { raw = this.st.getItem(KEY); back = this.st.getItem(BACKUP); this.known = raw } catch { this.failed = true; return { status: 'neu', save: newSave(now) } }
     if (raw === null && back === null) return { status: 'neu', save: newSave(now) }
     const a = raw !== null ? parse(raw) : null
     if (a?.ok) return { status: 'ok', save: a.save }
@@ -126,14 +129,17 @@ export class SaveStore {
     return false
   }
   /** Spieler hat entschieden (neu beginnen oder Datei geladen): ab jetzt wieder schreiben. */
-  unlock(): void { this.locked = false }
+  unlock(): void { this.locked = false; this.foreign = false; try { this.known = this.st.getItem(KEY) } catch { /* Schreiben meldet den Fehler */ } }
 
   write(s: Save, now = Date.now()): boolean {
-    if (this.locked) return false
+    if (this.locked || this.foreign) return false
     try {
       const cur = this.st.getItem(KEY)
+      if (cur !== this.known) { this.foreign = true; return false }
       if (cur !== null && now - this.lastBackup > 60000 && parse(cur).ok) { this.st.setItem(BACKUP, cur); this.lastBackup = now }
-      this.st.setItem(KEY, serialize(s))
+      const raw = serialize(s)
+      this.st.setItem(KEY, raw)
+      this.known = raw
       this.failed = false
       return true
     } catch { this.failed = true; return false }

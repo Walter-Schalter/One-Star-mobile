@@ -15,7 +15,7 @@ const HEAD: Record<Kind, [number, number, number]> = {
   huscher: [1.28, 0.1, 0.8], schild: [2.22, -0.12, 1], werfer: [2.34, 0, 0.8],
   rammer: [1.92, 0.78, 1.25], sprenger: [1.62, 0, 0.9], rufer: [2.66, 0, 0.9],
 }
-const AFFIX: Record<EliteAffix, number> = { riesig: 0xffd820, brennend: 0xff4400, flink: 0x30ffd0, spaltend: 0xb060ff }
+const AFFIX: Record<EliteAffix, number> = { riesig: 0xc9a23c, brennend: 0xd8612a, flink: 0x3cbfa0, spaltend: 0x9a68d8 }
 
 const both = (f: (s: 1 | -1) => THREE.BufferGeometry[]) => [...f(1), ...f(-1)]
 
@@ -473,29 +473,40 @@ export class EnemyViews {
     this.crownOut = inst(crown, this.crownToon.outline, MAX)
     this.crownOut.instanceMatrix = this.crowns.instanceMatrix
 
-    // Aura: Bodenring mit aufsteigenden Flammenzungen, Farbe je Affix
-    const aura = new THREE.CylinderGeometry(1.18, 1, 1, 28, 1, true).translate(0, 0.5, 0)
-    const ringG = new THREE.RingGeometry(0.85, 1.3, 36).rotateX(-Math.PI / 2).translate(0, 0.04, 0)
-    const auraG = new THREE.BufferGeometry()
-    const pos: number[] = [], kind: number[] = []
-    for (const [g, k] of [[aura, 0], [ringG, 1]] as [THREE.BufferGeometry, number][]) {
-      const q = g.toNonIndexed(), p = q.attributes.position, u = q.attributes.uv
-      for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); kind.push(k ? Math.hypot(p.getX(i), p.getZ(i)) : u.getX(i), k) }
+    // Aura: dünner, geschlossener Bodenring in Affix-Farbe mit ein paar aufsteigenden Funken
+    const pos: number[] = [], art: number[] = []
+    const dazu = (g: THREE.BufferGeometry, f: (x: number, y: number, z: number) => [number, number]) => {
+      const q = g.toNonIndexed(), p = q.attributes.position
+      for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); art.push(...f(p.getX(i), p.getY(i), p.getZ(i))) }
       q.dispose(); g.dispose()
     }
+    dazu(new THREE.RingGeometry(1.06, 1.3, 48).rotateX(-Math.PI / 2).translate(0, 0.05, 0), (x, _y, z) => [(Math.hypot(x, z) - 1.06) / 0.24, 0])
+    for (let i = 0; i < 5; i++) dazu(new THREE.OctahedronGeometry(0.07).scale(1, 2, 1), () => [i / 5, 1])
+    const auraG = new THREE.BufferGeometry()
     auraG.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-    auraG.setAttribute('aUv', new THREE.Float32BufferAttribute(kind, 2))
+    auraG.setAttribute('aUv', new THREE.Float32BufferAttribute(art, 2))
     const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }
     this.auras = inst(auraG, new THREE.ShaderMaterial({
-      ...additive, uniforms: { uTime: this.fxTime },
-      vertexShader: 'attribute vec2 aUv; varying vec2 vU; varying vec3 vC; varying float vY; void main() { vU = aUv; vC = instanceColor; vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform float uTime; varying vec2 vU; varying vec3 vC; varying float vY;
+      transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, uniforms: { uTime: this.fxTime },
+      vertexShader: `uniform float uTime; attribute vec2 aUv; varying vec2 vU; varying vec3 vC;
         void main() {
-          float a;
-          if (vU.y < 0.5) { float f = sin(vU.x * 50.0 + uTime * 3.0) * 0.5 + sin(vU.x * 31.0 - uTime * 5.0) * 0.5;
-            a = smoothstep(0.55 + f * 0.4, 0.0, vY) * 0.55; }
-          else a = smoothstep(0.85, 1.05, vU.x) * smoothstep(1.3, 1.05, vU.x) * (1.0 + 0.3 * sin(uTime * 5.0));
-          gl_FragColor = vec4(vC * a * 1.5, 1.0);
+          vU = aUv; vC = instanceColor;
+          vec3 p = position;
+          if (aUv.y > 0.5) {
+            float u = fract(uTime * 0.6 + aUv.x * 3.0), w = aUv.x * 6.2832 + uTime * 1.3;
+            p = p * (1.0 - u) + vec3(cos(w) * 1.18, 0.1 + u * 1.1, sin(w) * 1.18);
+          }
+          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: `uniform float uTime; varying vec2 vU; varying vec3 vC;
+        void main() {
+          vec3 c = vC; float a = 0.9;
+          if (vU.y < 0.5) {
+            float kante = step(0.28, vU.x) * step(vU.x, 0.72);     // dunkler Saum außen und innen
+            c = mix(vC * 0.12, vC, kante); a = mix(0.5, 0.7 + 0.15 * sin(uTime * 4.0), kante);
+          } else c = vC * 1.6;
+          gl_FragColor = vec4(c, a);
+          #include <colorspace_fragment>
         }`,
     }), MAX)
     this.auras.setColorAt(0, this.tmpColor.setHex(0xffffff))
@@ -546,8 +557,8 @@ export class EnemyViews {
       if (e.elite && this.nElite < MAX) {
         const [hy, hz, hs] = HEAD[e.kind], n = this.nElite++
         const grow = Math.min(1, e.spawn)
-        place(this.crowns, n, x + Math.cos(e.dir) * hz * sc, e.y + (hy + Math.sin(time * 3 + e.id) * 0.05) * sc * grow, z + Math.sin(e.dir) * hz * sc, rot, hs * sc * grow)
-        place(this.auras, n, x, Math.max(0, e.y), z, 0, e.r * sc * 1.15 * grow, 1.3 * sc * grow)
+        place(this.crowns, n, x + Math.cos(e.dir) * hz * sc, e.y + (hy + Math.sin(time * 3 + e.id) * 0.05) * sc * grow, z + Math.sin(e.dir) * hz * sc, rot, hs * sc * grow * 0.8)
+        place(this.auras, n, x, Math.max(0, e.y), z, 0, e.r * sc * 1.15 * grow, sc * grow)
         this.auras.setColorAt(n, this.tmpColor.setHex(AFFIX[e.elite]))
       }
       if (e.shielded > 0 && this.nBubble < MAX) {

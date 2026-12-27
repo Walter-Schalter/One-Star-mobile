@@ -173,7 +173,10 @@ export class Screens {
     })
     dl.classList.toggle('zwei', o.rows.length > 5)
     this.buttons(s.querySelector('nav')!, o.buttons.map(b => ({ text: b.text, cls: b.primary ? 'gross haupt' : '', onClick: b.onClick })))
-    this.focusFirst('.haupt')
+    // Wer noch auf die Leertaste hämmert, soll das Ergebnis nicht wegdrücken
+    const nav = s.querySelector('nav')!
+    nav.inert = true
+    setTimeout(() => { nav.inert = false; if (nav.isConnected) this.focusFirst('.haupt') }, 800)
   }
 
   confirm(text: string, yes: string, no: string, cb: (ok: boolean) => void): void {

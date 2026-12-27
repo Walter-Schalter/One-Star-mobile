@@ -147,7 +147,9 @@ export class Motes {
   emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, size: number, color: number, mul = 1, grav = 0): void {
     const i = this.next
     this.next = (i + 1) % this.max
-    this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.d.set([0, life, size, grav, rnd(0, 6.28)], i * 5)
+    const { p, v, d } = this, j = i * 3, k = i * 5
+    p[j] = x; p[j + 1] = y; p[j + 2] = z; v[j] = vx; v[j + 1] = vy; v[j + 2] = vz
+    d[k] = 0; d[k + 1] = life; d[k + 2] = size; d[k + 3] = grav; d[k + 4] = rnd(0, 6.28)
     this.mesh.setColorAt(i, this.col.setHex(color).multiplyScalar(mul))
     this.mesh.instanceColor!.needsUpdate = true
   }
@@ -201,19 +203,21 @@ export function blob(scene: THREE.Scene, r: number): THREE.Mesh {
 }
 
 // ================================================================ Leuchtband (Klingenspur)
-const TR = 14
+const TR = 14, SUB = 4, TN = (TR - 1) * SUB + 1
+/** Catmull-Rom */
+const spline = (a: number, b: number, c: number, d: number, t: number) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))
 class Trail {
   readonly mesh: THREE.Mesh
   private pts = new Float32Array(TR * 6)
   private a = new Float32Array(TR)
-  private pos = new THREE.BufferAttribute(new Float32Array(TR * 9), 3)
-  private col = new THREE.BufferAttribute(new Float32Array(TR * 9), 3)
+  private pos = new THREE.BufferAttribute(new Float32Array(TN * 9), 3)
+  private col = new THREE.BufferAttribute(new Float32Array(TN * 9), 3)
   private tip = new THREE.Color(); private mid = new THREE.Color()
   private empty = true
   constructor(scene: THREE.Scene, tip: number, mid: number) {
     this.tip.setHex(tip); this.mid.setHex(mid)
     const g = new THREE.BufferGeometry(), idx: number[] = []
-    for (let i = 0; i < TR - 1; i++) {
+    for (let i = 0; i < TN - 1; i++) {
       const v = i * 3
       idx.push(v, v + 3, v + 1, v + 1, v + 3, v + 4, v + 1, v + 4, v + 2, v + 2, v + 4, v + 5)
     }
@@ -232,15 +236,19 @@ class Trail {
     if (this.empty) { for (let i = 1; i < TR; i++) p.copyWithin(i * 6, 0, 6); this.empty = false }
     a[0] = strength
     let max = 0
-    const out = this.pos.array as Float32Array, col = this.col.array as Float32Array
     for (let i = 0; i < TR; i++) {
       if (i) a[i] = Math.max(0, a[i] - dt * 2.5)
       max = Math.max(max, a[i])
-      const j = i * 6, q = i * 9, f = a[i] * (1 - i / TR) ** 1.3
+    }
+    const out = this.pos.array as Float32Array, col = this.col.array as Float32Array
+    for (let n = 0; n < TN; n++) {
+      const i = Math.min(TR - 2, (n / SUB) | 0), t = n / SUB - i, q = n * 9
+      const j0 = Math.max(0, i - 1) * 6, j1 = i * 6, j2 = j1 + 6, j3 = Math.min(TR - 1, i + 2) * 6
       for (let k = 0; k < 3; k++) {
-        const b = p[j + k], t = p[j + 3 + k]
-        out[q + k] = b; out[q + 3 + k] = b + (t - b) * 0.75; out[q + 6 + k] = t
+        const base = spline(p[j0 + k], p[j1 + k], p[j2 + k], p[j3 + k], t), top = spline(p[j0 + 3 + k], p[j1 + 3 + k], p[j2 + 3 + k], p[j3 + 3 + k], t)
+        out[q + k] = base; out[q + 3 + k] = base + (top - base) * 0.75; out[q + 6 + k] = top
       }
+      const f = (a[i] + (a[i + 1] - a[i]) * t) * (1 - n / TN) ** 1.3
       col[q] = 0; col[q + 1] = 0; col[q + 2] = 0
       col[q + 3] = this.mid.r * f; col[q + 4] = this.mid.g * f; col[q + 5] = this.mid.b * f
       col[q + 6] = this.tip.r * f * 2; col[q + 7] = this.tip.g * f * 2; col[q + 8] = this.tip.b * f * 2
@@ -585,8 +593,8 @@ function mirrorGeo(): THREE.BufferGeometry {
   }
   // Orb (Ladung in der Hand bzw. über dem Kopf), Größe per Knochen
   P[S.orb].push(
-    part(ball(0.16, 0.16, 0.16, 12, 9), { c: 0xff6080, c2: 0xffc0c0, glow: 2.6, line: false }),
-    ...[0, 1, 2, 3, 4, 5].map(i => part(spike(0.05, 0.3, 4), { c: HOSTILE, glow: 2.6, r: [i < 2 ? i * Math.PI : i < 4 ? Math.PI / 2 : 0, 0, i < 4 ? 0 : (i === 4 ? 1 : -1) * Math.PI / 2], line: false })),
+    part(ball(0.13, 0.13, 0.13, 12, 9), { c: 0xff2450, c2: 0xff8090, glow: 1.7, line: false }),
+    ...[0, 1, 2, 3, 4, 5].map(i => part(spike(0.05, 0.3, 4), { c: HOSTILE, glow: 1.6, r: [i < 2 ? i * Math.PI : i < 4 ? Math.PI / 2 : 0, 0, i < 4 ? 0 : (i === 4 ? 1 : -1) * Math.PI / 2], line: false })),
   )
   // Risse: Gold bricht durch
   C[S.head].push(part(tube([[0.2, 0.5, 0.27], [0.17, 0.4, 0.31], [0.24, 0.3, 0.29], [0.2, 0.16, 0.28]], [CRACK_R, CRACK_R], 5), { c: 0xffb030, glow: 2.4, line: false, s: 1 }))
@@ -710,7 +718,7 @@ class Ghost {
   take(r: Rig): void {
     for (let i = 0; i < NB; i++) this.mats[i].copy(r.mats[i])
     this.mesh.position.copy(r.mesh.position); this.mesh.rotation.copy(r.mesh.rotation); this.mesh.scale.copy(r.mesh.scale)
-    this.a.value = 1
+    this.a.value = 0.65
   }
   update(dt: number): void {
     this.a.value = Math.max(0, this.a.value - dt * 3)
@@ -755,6 +763,7 @@ interface Boss {
 }
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3()
+const DEAD = { state: 'pause' } as Enemy
 
 export class BossViews {
   private bosses: Boss[] = []
@@ -865,8 +874,10 @@ export class BossViews {
     const u = o.rig.toon.uniforms
     u.uTime.value = time
     u.aAnim.value.set(0, 0, 0, clamp01(e.spawn))
-    u.aFx.value.set(Math.min(0.3, Math.max(0, e.flash * 3)), e.frozen, e.burn > 0 ? 1 : 0, 0)
-    u.uTint.value.set(0.35, 0.65, 1, e.chill > 0 ? 0.3 : 0)
+    // gedämpft: Bosse werden dauernd getroffen und sollen lesbar bleiben
+    u.aFx.value.set(Math.min(0.14, Math.max(0, e.flash * 1.6)), e.frozen, 0, 0)
+    if (e.burn > 0) u.uTint.value.set(1, 0.36, 0.05, 0.17 + Math.sin(time * 13) * 0.05)
+    else u.uTint.value.set(0.35, 0.65, 1, e.chill > 0 ? 0.22 : 0)
     u.uGlowMul.value = 1 + (e.bossPhase - 1) * 0.12
 
     o.pose.clear()
@@ -947,7 +958,7 @@ export class BossViews {
     } else if (a === 'bluetenring') {
       stiff = 110; damp = 14
       const k = ease(o.age / 0.4)
-      P.arz = -1.5 * k; P.alz = 1.5 * k; P.arx = P.alx = -0.15; P.er = P.el = -0.1; P.w = 1.55 * k; P.wz = -1.0 * k
+      P.arz = -1.5 * k; P.alz = 1.5 * k; P.arx = P.alx = -0.15; P.er = P.el = -0.1; P.w = 0.12 + 2.8 * k; P.wz = -1.27 * k; P.wy = Math.PI * (1 - k)
       P.tx = 0.05; P.y += Math.sin(time * 9) * 0.08; P.hx = -0.15; P.lrz = -0.2; P.llz = 0.2; P.kr = P.kl = 0.3
       this.ringPetals(o, dt, k)
     } else if (a === 'sturm') {
@@ -993,7 +1004,7 @@ export class BossViews {
 
   private exhausted(P: Goal, time: number): void {
     const h = Math.sin(time * 5)
-    P.y -= 0.3 - h * 0.05; P.tx = 0.5 + h * 0.05; P.hx = 0.22; P.arz = -0.14; P.alz = 0.14; P.arx = -0.45; P.alx = -0.45; P.er = -0.15; P.el = -0.15
+    P.y -= 0.3 - h * 0.05; P.tx = 0.46 + h * 0.05; P.hx = 0.02; P.arz = -0.14; P.alz = 0.14; P.arx = -0.45; P.alx = -0.45; P.er = -0.15; P.el = -0.15
     P.lrx = -0.25; P.llx = -0.25; P.kr = P.kl = 0.55; P.w = 0.4
   }
 
@@ -1085,7 +1096,7 @@ export class BossViews {
       stiff = 600; damp = 38
       if (t < 2.4) {
         slash = 1
-        P.arx = -0.2; P.arz = -1.55; P.er = -0.05; P.w = 1.6; P.wz = -1.45; P.alz = 1.4; P.alx = -0.15; P.el = -0.1
+        P.arx = -0.2; P.arz = -1.55; P.er = -0.05; P.w = 3.07; P.wz = -1.4; P.alz = 1.4; P.alx = -0.15; P.el = -0.1
         P.tx = 0.18; P.ty = 0; P.hy = 0; P.y -= 0.1; P.lrx = -0.25; P.llx = 0.2; P.lrz = -0.22; P.llz = 0.22; P.kr = 0.55; P.kl = 0.45; P.blade = 1.45
       } else { P.ty = -1.0; P.hy = 0.8; P.arx = -0.9; P.arz = -1.2; P.er = -0.7; P.w = 1.2; P.y -= 0.2; P.kl = 0.7; P.llx = -0.6 }
     } else if (a === 'sprung') {
@@ -1105,7 +1116,7 @@ export class BossViews {
         const k = ease((2.4 - t) / 1.6)
         P.arx = -2.75; P.arz = -0.5; P.er = -0.2; P.alx = -2.75; P.alz = 0.5; P.el = -0.2; P.tx = -0.28; P.hx = -0.45; P.ty = 0; P.w = -0.2
         P.y += 0.25 + k * 0.3; P.lrx = 0.15; P.kr = 0.4; P.llx = -0.35; P.kl = 0.9
-        P.orb = 0.6 + k * 3.2; above = true
+        P.orb = 0.6 + k * 2.8; above = true
       } else { stiff = 600; damp = 36; this.chop(P); P.alx = -0.7; P.arx = -0.6 }
     } else if (o.since < 0.3) {
       if (o.last === 'sprung' || o.last === 'schnitt' || o.last === 'sonne') { this.chop(P); slash = o.since < 0.1 ? 1 : 0 }
@@ -1190,7 +1201,7 @@ export class BossViews {
     // Ladung an die Hand bzw. über den Kopf setzen
     if (C.orb > 0.05) {
       const orb = b[S.orb]
-      if (above) orb.position.set(0, 2.8 + C.orb * 0.12, 0.1)
+      if (above) orb.position.set(0, 2.95 + C.orb * 0.2, -0.15)
       else orb.position.set(0, -0.45, 0.05).applyMatrix4(b[S.foreL].matrixWorld)
       orb.scale.setScalar(C.orb)
       orb.rotation.set(time * 3, time * 5, 0)
@@ -1218,8 +1229,8 @@ export class BossViews {
     u.aAnim.value.w = 1
     u.aFx.value.set(d < 0.25 ? 0.6 * (1 - d * 4) : 0, 0, 0, 0)
     const glow = ease(d / 1.4)
-    u.uGlowMul.value = 1 + glow * 1.5
-    if (w) u.uTint.value.set(1, 0.5, 0.68, glow * 0.6); else u.uTint.value.set(1, 0.86, 0.45, glow * 0.75)
+    u.uGlowMul.value = 1 + glow
+    if (w) u.uTint.value.set(1, 0.5, 0.68, glow * 0.38); else u.uTint.value.set(1, 0.86, 0.45, glow * 0.55)
     rig.crack.value = 1
 
     // 1) auf die Knie, zittern  2) Teile lösen sich, steigen auf und vergehen
@@ -1236,7 +1247,7 @@ export class BossViews {
     const C = o.pose.cur as Goal
     if (w) this.wardenApply(rig, C, o, time)
     else {
-      this.mirrorApply(rig, C, o, { state: 'pause' } as Enemy, time, false)
+      this.mirrorApply(rig, C, o, DEAD, time, false)
       o.scarf!.fade.value = clamp01(1 - (d - 0.8) / 1.2)
       rig.world(S.torso, 0, 0.6, -0.17, v1)
       o.scarf!.update(v1, -Math.sin(rig.mesh.rotation.y), -Math.cos(rig.mesh.rotation.y), dt, time)

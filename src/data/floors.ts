@@ -8,6 +8,8 @@ export interface FloorDef {
   mix: { kind: EnemyKind; w: number }[]
   alive: [number, number]
   elite: number
+  /** > 1: Nachschub kommt gemächlicher (ruhiger Einstieg) */
+  pace?: number
   size: [number, number]
   leaders?: { kind: EnemyKind; elite: EliteAffix }[]
   seals?: number
@@ -17,15 +19,15 @@ export interface FloorDef {
   boss?: EnemyKind
 }
 export const FLOORS: Record<number, FloorDef> = {
-  1: { name: 'Das Gartentor', kind: 'horde', text: 'Besiege die Horde', need: 500, mix: [{ kind: 'huscher', w: 1 }], alive: [7, 32], elite: 0.05, size: [32, 26], vaults: 0 },
-  2: { name: 'Hof der Laternen', kind: 'siegel', text: 'Zerbrich die drei Siegel', need: 3, seals: 3, guard: 100, mix: [{ kind: 'huscher', w: 12 }, { kind: 'sprenger', w: 1.2 }], alive: [14, 60], elite: 0.08, size: [38, 30], vaults: 1 },
+  1: { name: 'Das Gartentor', kind: 'horde', text: 'Besiege die Horde', need: 600, pace: 1.8, mix: [{ kind: 'huscher', w: 1 }], alive: [8, 34], elite: 0.05, size: [32, 26], vaults: 0 },
+  2: { name: 'Hof der Laternen', kind: 'siegel', text: 'Zerbrich die drei Siegel', need: 3, seals: 3, guard: 115, pace: 1.3, mix: [{ kind: 'huscher', w: 12 }, { kind: 'sprenger', w: 1.2 }], alive: [14, 60], elite: 0.08, size: [38, 30], vaults: 1 },
   3: { name: 'Wandelgang', kind: 'jagd', text: 'Bring die fünf Anführer zu Fall', need: 5, leaders: [{ kind: 'schild', elite: 'riesig' }, { kind: 'werfer', elite: 'flink' }, { kind: 'huscher', elite: 'spaltend' }, { kind: 'huscher', elite: 'riesig' }, { kind: 'schild', elite: 'spaltend' }], mix: [{ kind: 'huscher', w: 12 }, { kind: 'schild', w: 1.1 }, { kind: 'werfer', w: 1.1 }, { kind: 'sprenger', w: 0.6 }], alive: [18, 70], elite: 0.1, size: [40, 30], vaults: 1 },
-  4: { name: 'Hängende Gärten', kind: 'siegel', text: 'Zerbrich die vier Siegel', need: 4, seals: 4, guard: 140, mix: [{ kind: 'huscher', w: 12 }, { kind: 'schild', w: 1.1 }, { kind: 'werfer', w: 0.8 }, { kind: 'rammer', w: 0.9 }, { kind: 'sprenger', w: 1 }], alive: [22, 85], elite: 0.12, size: [40, 32], vaults: 2 },
+  4: { name: 'Hängende Gärten', kind: 'siegel', text: 'Zerbrich die vier Siegel', need: 4, seals: 4, guard: 185, mix: [{ kind: 'huscher', w: 12 }, { kind: 'schild', w: 1.1 }, { kind: 'werfer', w: 0.8 }, { kind: 'rammer', w: 0.9 }, { kind: 'sprenger', w: 1 }], alive: [22, 85], elite: 0.12, size: [40, 32], vaults: 2 },
   5: { name: 'Der ewige Garten', kind: 'boss', text: 'Besiege den Wächter', need: 1, boss: 'waechter', mix: [{ kind: 'huscher', w: 1 }], alive: [0, 0], elite: 0, size: [30, 28], vaults: 0 },
-  6: { name: 'Über den Wolken', kind: 'horde', text: 'Besiege die Horde', need: 1600, mix: [{ kind: 'huscher', w: 14 }, { kind: 'rufer', w: 0.8 }, { kind: 'sprenger', w: 1.2 }, { kind: 'schild', w: 1 }], alive: [26, 110], elite: 0.14, size: [38, 30], vaults: 1 },
-  7: { name: 'Saal der Linsen', kind: 'siegel', text: 'Zerbrich die vier Siegel', need: 4, seals: 4, guard: 190, mix: [{ kind: 'huscher', w: 12 }, { kind: 'rufer', w: 0.6 }, { kind: 'werfer', w: 1.4 }, { kind: 'rammer', w: 1 }, { kind: 'schild', w: 0.8 }], alive: [28, 115], elite: 0.16, size: [42, 32], vaults: 2 },
+  6: { name: 'Über den Wolken', kind: 'horde', text: 'Besiege die Horde', need: 3200, mix: [{ kind: 'huscher', w: 14 }, { kind: 'rufer', w: 0.8 }, { kind: 'sprenger', w: 1.2 }, { kind: 'schild', w: 1 }], alive: [26, 110], elite: 0.14, size: [38, 30], vaults: 1 },
+  7: { name: 'Saal der Linsen', kind: 'siegel', text: 'Zerbrich die vier Siegel', need: 4, seals: 4, guard: 260, mix: [{ kind: 'huscher', w: 12 }, { kind: 'rufer', w: 0.6 }, { kind: 'werfer', w: 1.4 }, { kind: 'rammer', w: 1 }, { kind: 'schild', w: 0.8 }], alive: [28, 115], elite: 0.16, size: [42, 32], vaults: 2 },
   8: { name: 'Stille Umlaufbahn', kind: 'jagd', text: 'Bring die sechs Anführer zu Fall', need: 6, leaders: [{ kind: 'rufer', elite: 'riesig' }, { kind: 'rammer', elite: 'brennend' }, { kind: 'werfer', elite: 'flink' }, { kind: 'schild', elite: 'riesig' }, { kind: 'huscher', elite: 'brennend' }, { kind: 'rammer', elite: 'spaltend' }], mix: [{ kind: 'huscher', w: 12 }, { kind: 'schild', w: 1.4 }, { kind: 'rammer', w: 1 }, { kind: 'rufer', w: 0.5 }, { kind: 'sprenger', w: 1.4 }], alive: [30, 125], elite: 0.18, size: [42, 32], vaults: 2 },
-  9: { name: 'Die letzte Treppe', kind: 'sturm', text: 'Brich zwei Siegel und drei Anführer', need: 5, seals: 2, guard: 200, leaders: [{ kind: 'schild', elite: 'brennend' }, { kind: 'rammer', elite: 'riesig' }, { kind: 'rufer', elite: 'riesig' }], mix: [{ kind: 'huscher', w: 12 }, { kind: 'schild', w: 1 }, { kind: 'werfer', w: 1.2 }, { kind: 'rammer', w: 1 }, { kind: 'sprenger', w: 1.4 }, { kind: 'rufer', w: 0.6 }], alive: [36, 150], elite: 0.2, size: [42, 34], vaults: 1 },
+  9: { name: 'Die letzte Treppe', kind: 'sturm', text: 'Brich zwei Siegel und drei Anführer', need: 5, seals: 2, guard: 180, leaders: [{ kind: 'schild', elite: 'brennend' }, { kind: 'rammer', elite: 'riesig' }, { kind: 'rufer', elite: 'riesig' }], mix: [{ kind: 'huscher', w: 12 }, { kind: 'schild', w: 1 }, { kind: 'werfer', w: 1.2 }, { kind: 'rammer', w: 1 }, { kind: 'sprenger', w: 1.4 }, { kind: 'rufer', w: 0.6 }], alive: [36, 150], elite: 0.2, size: [42, 34], vaults: 1 },
   10: { name: 'Die Spitze', kind: 'boss', text: 'Stelle dich dem Wächter', need: 1, boss: 'spiegel', mix: [{ kind: 'huscher', w: 1 }], alive: [0, 0], elite: 0, size: [32, 30], vaults: 0 },
 }
 export const themeOf = (floor: number): ThemeId => (floor > 10 ? 'nacht' : floor > 5 ? 'sternwarte' : 'abendgarten')

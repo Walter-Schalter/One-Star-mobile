@@ -2,6 +2,7 @@
 // Alles instanziert: je Art ein Stapel (Batch) mit gleichem 24-Werte-Layout, vormultipliziertes Alpha.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { CELL, VOID, type Grid } from '../sim/grid'
 import type { Element, Field, GameEvent, Hero, Pickup, PickupKind, ProjKind, Projectile, Telegraph, WeaponId } from '../sim/types'
 import { COMBOS } from '../data/combos'
 import { ELEMENT_COLORS, HOSTILE, SKILL_ELEMENT } from './palette'
@@ -36,6 +37,13 @@ const GOLD = pal(0xfff6c8, 0xffc53d, 0xb05a00)
 const FLAMME = pal(0xffd23a, 0xff5a0a, 0xa30f08)
 const VIOLETT = pal(0xd29aff, 0x8a2cff, 0x1c0650)
 const HEIL = pal(0xeaffea, 0x54e58a, 0x0f7a4a)
+const WAFFE: Record<WeaponId, Pal> = {
+  startklinge: EC.klinge, sturmdolche: pal(0xffffff, 0x8ff2d0, 0x1f8a8a), turmhammer: pal(0xfff6e0, 0xffa53d, 0x8a2f10),
+  sternbogen: pal(0xffffff, 0x9fe0ff, 0x2b54c0), kettensichel: pal(0xfff0f4, 0xff6a8a, 0x6a1030),
+}
+/** Waffenfarbe ohne weißen Kern, für Dauer-Effekte um den Helden */
+const zahm = (p: Pal): Pal => ({ kern: p.haupt.clone().lerp(new THREE.Color(0xffffff), 0.3), haupt: p.haupt, rand: p.rand, hex: p.hex })
+const WIRBEL = Object.fromEntries(Object.entries(WAFFE).map(([k, p]) => [k, zahm(p)])) as Record<WeaponId, Pal>
 const WEISS = C(0xffffff)
 const TUSCHE = C(0x140d22)
 const RAUCH = C(0x55414a)
@@ -82,6 +90,7 @@ float ab(float grenze, float x) { float w = fwidth(x) + 1e-4; return smoothstep(
 // Farbe + Deckung: a = Sichtbarkeit, deck 1 = gemalt, 0 = rein additiv
 void aus(vec3 col, float a, float deck) {
   if (a < 0.004) discard;
+  col *= min(1.0, 2.2 / max(max(col.r, col.g), max(col.b, 0.001)));   // Helligkeit deckeln, Farbton bleibt
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -90,18 +99,25 @@ void aus(vec3 col, float a, float deck) {
 `
 
 // ---- Bodenflächen (Felder, Warnungen, Ringe)
-const GROUND_V = HEAD_V + /* glsl */ `
+// Boden-Maske: über dem Abgrund nichts zeichnen
+const MASKE_F = /* glsl */ `
+uniform sampler2D uMask; uniform vec2 uMaskK;
+varying vec2 vW;
+float boden() { return smoothstep(0.4, 0.6, texture2D(uMask, vW * uMaskK).r); }
+`
+const GROUND_V = 'varying vec2 vW;\n' + HEAD_V + /* glsl */ `
 void main() {
   PASS
   vUv = position.xz;
   float c = cos(iPR.w), s = sin(iPR.w);
   vec2 p = position.xz * iS.xy;
   vec3 w = iPR.xyz + vec3(c * p.x - s * p.y, 0.0, s * p.x + c * p.y);
+  vW = w.xz;
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
 }`
 
 // vP: x = Alter, y = Deckkraft, z = Radius, w = halbe Länge
-const FIELD_F = HEAD_F + /* glsl */ `
+const FIELD_F = HEAD_F + MASKE_F + /* glsl */ `
 void main() {
   int typ = int(vS.z + 0.5);
   float t = vP.x, fade = vP.y, R = vP.z, seed = vS.w * 37.0;
@@ -212,6 +228,7 @@ void main() {
     float aussen = 1.0 - ab(1.0, d);
     col = mix(vC2.rgb, vC0.rgb * 1.8, ab(0.82, s));
     a = aussen * (0.14 + ab(0.55, s) * 0.55) * smoothstep(0.1, 0.45, d);
+    if (vP.w > 0.5) a = aussen * ab(0.55, s) * 0.6 * smoothstep(0.66, 0.9, d);
     float rand = 1.0 - smoothstep(0.0, 0.04, abs(d - 0.97));
     col = mix(col, vC1.rgb * 1.8, rand); a = max(a, rand * 0.7);
   } else if (typ == 9) {   // Dampf
@@ -226,6 +243,25 @@ void main() {
     col = mix(vC1.rgb * 1.3, vC0.rgb * 1.8, ring);
     a = max(max(ring * 0.9, ring2 * strich * 0.8), welle * 0.3 + (1.0 - ab(0.93, d)) * 0.12);
     deck = 0.7;
+  } else if (typ == 13) {  // Boss-Sog: gefährlicher Strudel, zieht nach innen
+    float aussen = 1.0 - ab(1.0, d);
+    float s = sin(ang * 5.0 + log(d + 0.12) * 9.0 + t * 8.0);
+    float arm = ab(0.45, s);
+    col = mix(vec3(0.07, 0.0, 0.025), vC1.rgb * 1.3, arm);
+    a = aussen * (0.3 + 0.45 * arm) * (0.55 + 0.45 * smoothstep(0.1, 0.55, d));
+    // Pfeilspitzen wandern zur Mitte
+    float w = abs(fract(ang * 14.0 / (2.0 * PI)) - 0.5);
+    float pfeil = 1.0 - ab(0.09, abs(fract(d * 3.0 + t * 1.4 - w * 0.7) - 0.5));
+    pfeil *= aussen * ab(0.28, d) * (1.0 - ab(0.92, d));
+    col = mix(col, vC0.rgb * 1.5, pfeil); a = max(a, pfeil * 0.85);
+    float rand = (1.0 - ab(1.0, d)) * ab(0.945, d);
+    col = mix(col, vC1.rgb * 2.0, rand); a = max(a, rand);
+    float kontur = ab(1.0, d) * (1.0 - ab(1.03, d));
+    col = mix(col, vec3(0.03, 0.0, 0.01), kontur); a = max(a, kontur * 0.85);
+    float auge = 1.0 - ab(0.17, d);
+    col = mix(col, vec3(0.02, 0.0, 0.01), auge); a = max(a, auge * 0.9);
+    float auge2 = exp(-abs(d - 0.18) * 45.0);
+    col = mix(col, vC0.rgb * 1.8, auge2); a = max(a, auge2);
   } else {                 // Gegnerfläche: brodelndes Rot
     float n = fbm(m * 2.0 + vec2(0.0, t * 0.9) + seed);
     float e = d + (n - 0.5) * 0.12;
@@ -239,11 +275,13 @@ void main() {
     float aussenrand = (1.0 - ab(1.07, e)) * ab(1.0, e);
     col = mix(col, vec3(0.03, 0.0, 0.01), aussenrand); a = max(a, aussenrand * 0.75);
   }
-  aus(col, a * fade, deck);
+  // Schein läuft vor der Quadratkante auf 0
+  a *= typ == 6 || typ == 7 ? (1.0 - smoothstep(0.75, 1.0, abs(vUv.y))) * (1.0 - smoothstep(0.85, 1.0, abs(vUv.x))) : 1.0 - smoothstep(0.82, 0.99, length(vUv));
+  aus(col, a * fade * boden(), deck);
 }`
 
 // vP: x = Fortschritt, y = Radius, z = Innenradius / halbe Länge, w = Öffnungswinkel. vC0 Rand, vC1 Fläche, vC2 Kontur
-const TELE_F = HEAD_F + /* glsl */ `
+const TELE_F = HEAD_F + MASKE_F + /* glsl */ `
 void main() {
   int typ = int(vS.z + 0.5);
   float p = clamp(vP.x, 0.0, 1.0), R = vP.y;
@@ -280,11 +318,11 @@ void main() {
   col = mix(col, mix(vC1.rgb * 1.6, vC0.rgb * 1.5, blink), rand); a = max(a, rand);
   float kontur = ab(0.0, sd) * (1.0 - ab(0.11, sd));
   col = mix(col, vec3(0.03, 0.0, 0.015), kontur); a = max(a, kontur * 0.85);
-  aus(col, a * vC0.a, 0.92);
+  aus(col, a * vC0.a * boden(), 0.92);
 }`
 
 // Ereignis-Ringe am Boden. vP: x = Fortschritt, yzw frei
-const DECAL_F = HEAD_F + /* glsl */ `
+const DECAL_F = HEAD_F + MASKE_F + /* glsl */ `
 void main() {
   int typ = int(vS.z + 0.5);
   float u = vP.x, seed = vS.w * 61.0;
@@ -379,7 +417,8 @@ void main() {
     col = mix(col, vC2.rgb, smoothstep(0.7, 1.0, mitte / max(0.01, (1.0 - d / laenge) * 1.35)) * 0.6);
     a = max(spitze * 0.85, innen * 0.35) * f;
   }
-  aus(col, a * vC0.a, deck);
+  a *= 1.0 - smoothstep(0.88, 1.0, max(abs(vUv.x), abs(vUv.y)));
+  aus(col, a * vC0.a * boden(), deck);
 }`
 
 // ---- Blickflächen in der Luft. iPR.w = Drehung, iS.xy = halbe Größe, vP.x = Fortschritt
@@ -910,6 +949,13 @@ class Batch {
   }
 }
 
+function maskenTextur(w: number, h: number): THREE.DataTexture {
+  const t = new THREE.DataTexture(new Uint8Array(w * h).fill(255), w, h, THREE.RedFormat, THREE.UnsignedByteType)
+  t.magFilter = t.minFilter = THREE.LinearFilter
+  t.needsUpdate = true
+  return t
+}
+
 function shader(vert: string, frag: string, uTime: { value: number }, ground = false, opts: Partial<THREE.ShaderMaterialParameters> = {}): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: { uTime }, vertexShader: vert, fragmentShader: frag,
@@ -1041,6 +1087,10 @@ const DENSITY: Record<Quality, number> = { niedrig: 0.45, mittel: 0.75, hoch: 1 
 // ---------------------------------------------------------------- Vfx
 
 export class Vfx {
+  private grid: Grid | null = null
+  private gridV = -1
+  private readonly maske = { uMask: { value: maskenTextur(1, 1) }, uMaskK: { value: new THREE.Vector2() } }
+  private weapon: WeaponId = 'startklinge'
   onLight?: (x: number, y: number, z: number, color: number, intensity: number, dur: number) => void
   onPush?: (x: number, z: number, r: number, strength: number) => void
   onShake?: (amount: number) => void
@@ -1103,7 +1153,8 @@ export class Vfx {
     const gem = new THREE.OctahedronGeometry(1).scale(1, 0.55, 1)
 
     const u = this.uTime
-    const mDecal = shader(GROUND_V, DECAL_F, u, true)
+    const boden = { uniforms: { uTime: u, ...this.maske } }
+    const mDecal = shader(GROUND_V, DECAL_F, u, true, boden)
     const mBill = shader(BILL_V, BILL_F, u)
     const mBall = shader(BALL_V, BALL_F, u, false, { side: THREE.FrontSide })
     const mPillar = shader(PILLAR_V, PILLAR_F, u)
@@ -1116,10 +1167,10 @@ export class Vfx {
       return b
     }
     // Reihenfolge: Bodenfelder < Ereignisringe < Warnflächen (Gegner) < Figuren < Luft
-    this.fieldB = mk(flat, 160, shader(GROUND_V, FIELD_F, u, true), 1)
+    this.fieldB = mk(flat, 160, shader(GROUND_V, FIELD_F, u, true, boden), 1)
     this.decal = mk(flat, 160, mDecal, 3)
     this.decalS = mk(flat, 16, mDecal, 3)
-    const mTele = shader(GROUND_V, TELE_F, u, true)
+    const mTele = shader(GROUND_V, TELE_F, u, true, boden)
     this.teleB = mk(flat, 128, mTele, 5)
     this.teleTop = mk(flat, 128, mTele, 17)
     this.spikeS = mk(gem, 500, mSpike, 7)
@@ -1153,6 +1204,27 @@ export class Vfx {
     this.setQuality(quality)
     scene.add(this.root)
   }
+
+  /** Boden-Maske aus dem Raster: Decals, Felder und Warnflächen enden am Abgrund. */
+  setGrid(grid: Grid): void {
+    this.grid = grid
+    const m = this.maske.uMask
+    if (m.value.image.width !== grid.w || m.value.image.height !== grid.h) {
+      m.value.dispose()
+      m.value = maskenTextur(grid.w, grid.h)
+    }
+    this.maske.uMaskK.value.set(1 / (grid.w * CELL), 1 / (grid.h * CELL))
+    this.maskeFuellen()
+  }
+
+  private maskeFuellen(): void {
+    const g = this.grid!, t = this.maske.uMask.value, d = t.image.data as Uint8Array
+    for (let i = 0; i < d.length; i++) d[i] = g.cells[i] === VOID ? 0 : 255
+    t.needsUpdate = true
+    this.gridV = g.version
+  }
+
+  private abgrund(x: number, z: number): boolean { return !!this.grid && this.grid.atPos(x, z) === VOID }
 
   setQuality(q: Quality): void {
     this.dens = DENSITY[q]
@@ -1287,9 +1359,10 @@ export class Vfx {
       case 'cast': this.cast(ev); break
       case 'explosion': this.explosion(ev.x, ev.z, ev.r, ev.element, ev.big); break
       case 'hit': {
-        if (ev.kill || this.nHit++ > 24) break
+        if (ev.kill || this.nHit++ > 12) break
         const c = EC[ev.element]
-        this.one(ev.x, ev.y + 0.3, ev.z, TILE.strahlen, c.kern, ev.big || ev.crit ? 1.8 : 1, 0.3, 0.14, 3, 0.7, rnd(0, TAU))
+        // direkt am Helden kein Stern, damit er frei bleibt
+        if (Math.hypot(ev.x - this.heroX, ev.z - this.heroZ) > 1.6) this.one(ev.x, ev.y + 0.3, ev.z, TILE.strahlen, c.haupt, ev.big || ev.crit ? 1.6 : 0.85, 0.3, 0.1, 2, 0.6, rnd(0, TAU))
         this.sparks(ev.x, ev.y + 0.3, ev.z, ev.crit ? 7 : 3, 5, 11, c.kern, c.haupt, 0.3, 0.25)
         break
       }
@@ -1362,12 +1435,11 @@ export class Vfx {
       }
       case 'levelup': {
         const x = this.heroX, z = this.heroZ
-        this.pillar.spawn(1.1, 0, x, 0, z, 0, 1.1, 11, 0, 0, 0, 0, GOLD, 0.55)
-        this.pillar.spawn(0.8, 0, x, 0, z, 0, 2, 4, 0, 0, 0, 0, GOLD, 0.5)
+        this.pillar.spawn(0.7, 0, x, 0, z, 0, 0.9, 7, 0, 0, 0, 0, GOLD, 0.25)
         for (let i = 0; i < 3; i++) this.ringFx(x, z, 2.5 + i * 1.6, GOLD, 0.7, i * 0.14, 0.07 + i * 0.002)
         this.decal.spawn(1.3, 0, x, 0.055, z, 0, 2.6, 2.6, 2, 0, 0, 0, GOLD)
-        this.cross(x, 2.6, z, 4.5, GOLD, 0.7)
-        this.sparks(x, 0.5, z, 40, 2, 6, GOLD.kern, GOLD.haupt, 0.45, 1, 2.6, 4)
+        this.cross(x, 3.2, z, 2.2, GOLD, 0.35)
+        this.sparks(x, 0.5, z, 28, 3, 7, GOLD.kern, GOLD.haupt, 0.4, 0.9, 2.2, 4)
         this.vortex(x, 0.2, z, 30, 2, GOLD, 7, 0.9, 0.35)
         this.light(x, 2, z, GOLD, 4, 0.8)
         this.onPush?.(x, z, 5, 0.6)
@@ -1430,7 +1502,7 @@ export class Vfx {
       }
       case 'revive': {
         const x = this.heroX, z = this.heroZ
-        this.pillarFx(x, z, 1.4, 12, GOLD, 1.4)
+        this.pillar.spawn(1.2, 0, x, 0, z, 0, 1.2, 10, 0, 0, 0, 0, GOLD, 0.45)
         this.decal.spawn(1.5, 0, x, 0.055, z, 0, 3, 3, 2, 0, 0, 0, GOLD)
         this.ringFx(x, z, 7, GOLD, 0.8, 0.2)
         this.flash(x, 1.4, z, 3.5, GOLD, 0.5, 0.15)
@@ -1561,10 +1633,11 @@ export class Vfx {
 
   private swing(weapon: WeaponId, x: number, z: number, dir: number, arc: number, r: number, step: number): void {
     const sign = step % 2 ? -1 : 1
+    this.weapon = weapon
+    const c = WAFFE[weapon]
     switch (weapon) {
       case 'startklinge': {
         const finisher = step % 3 === 2
-        const c = EC.klinge
         this.arcFx(x, 1.05, z, dir, Math.min(arc * (finisher ? 1.25 : 1.1), 5.8), r * (finisher ? 1.12 : 1), finisher ? 0.62 : 0.46, sign, c, finisher ? 0.3 : 0.24, 0.55 * sign)
         if (finisher) {
           this.arcFx(x, 0.8, z, dir, arc, r * 0.8, 0.35, sign, c, 0.26, 0.2, 0.03, 0.8)
@@ -1573,7 +1646,6 @@ export class Vfx {
         break
       }
       case 'sturmdolche': {
-        const c = pal(0xffffff, 0x8ff2d0, 0x1f8a8a)
         for (let i = 0; i < 2; i++) {
           this.arcFx(x, 0.9 + i * 0.35, z, dir + (i ? 0.3 : -0.3) * sign, arc * 0.75, r * (i ? 0.82 : 1), 0.3, i ? -sign : sign, c, 0.17, (i ? -0.8 : 0.8) * sign, i * 0.04)
         }
@@ -1581,7 +1653,6 @@ export class Vfx {
         break
       }
       case 'turmhammer': {
-        const c = pal(0xfff6e0, 0xffa53d, 0x8a2f10)
         this.arcFx(x, 1.2, z, dir, Math.min(arc, 6), r, 0.7, sign, c, 0.36, 0.3)
         const hx = x + Math.cos(dir) * r * 0.65, hz = z + Math.sin(dir) * r * 0.65
         this.ringFx(x, z, r * 1.05, c, 0.45, 0.07)
@@ -1594,7 +1665,6 @@ export class Vfx {
         break
       }
       case 'sternbogen': {
-        const c = pal(0xffffff, 0x9fe0ff, 0x2b54c0)
         const bx = x + Math.cos(dir) * 0.8, bz = z + Math.sin(dir) * 0.8
         this.arcFx(x, 1.2, z, dir, 1.3, 1.25, 0.3, sign, c, 0.2, 0)
         this.cross(bx, 1.2, bz, 1.2, c, 0.16, 0, dir)
@@ -1602,7 +1672,6 @@ export class Vfx {
         break
       }
       case 'kettensichel': {
-        const c = pal(0xfff0f4, 0xff6a8a, 0x6a1030)
         this.arcFx(x, 0.95, z, dir, 6.1, r, 0.3, sign, c, 0.38, 0.15)
         this.arcFx(x, 0.95, z, dir + Math.PI * 0.2 * sign, 5.2, r * 0.62, 0.22, sign, c, 0.34, -0.15, 0.03, 0.7)
         for (let i = 0, n = this.count(16); i < n; i++) {
@@ -1623,8 +1692,8 @@ export class Vfx {
     this.light(x, 1.5, z, c, ult ? 4 : 1.6, ult ? 0.8 : 0.25)
     const hx = x + Math.cos(dir) * 0.9, hz = z + Math.sin(dir) * 0.9
     if (ult) {
-      this.pillarFx(x, z, 0.9, 9, c, 0.9)
-      this.cross(x, 2.7, z, 5, c, 0.6)
+      this.pillar.spawn(0.6, 0, x, 0, z, 0, 0.8, 8, 0, 0, 0, 0, c, 0.35)
+      this.cross(x, 3.3, z, 3, c, 0.3)
       this.vortex(x, 0.3, z, 40, 4.5, c, 8, 0.7, 0.45)
       this.sparks(x, 0.3, z, 24, 1, 4, c.kern, c.haupt, 0.4, 0.9, 3, 0)
       this.ringFx(x, z, 4, c, 0.6)
@@ -1651,8 +1720,8 @@ export class Vfx {
         this.chunks(x, 1.2, z, 6, 5, TILE.raute, c.kern, 0.35, 1.8, 0, TAU, 0.6)
         break
       case 'klingenwirbel':
-        this.arcFx(x, 1.1, z, dir, 6.2, 3.1, 0.34, 1, c, 0.3, 0.2)
-        this.blades(x, 1.1, z, 18, 16, c, 0.9)
+        this.arcFx(x, 1.1, z, dir, 6.2, 3.2, 0.22, 1, WIRBEL[this.weapon], 0.3, 0.2)
+        this.blades(x, 1.1, z, 10, 16, WIRBEL[this.weapon], 0.7)
         break
       case 'donnerstoss':
         this.flash(hx, 1.2, hz, 1.6, EC.blitz, 0.22)
@@ -1690,7 +1759,7 @@ export class Vfx {
     const h = 0.55 + r * 0.22
     this.onShake?.([0, 0.15, 0.4, 0.95][big])
     if (big >= 2) this.onScorch?.(x, z, r, element)
-    this.light(x, h + 1, z, c, 1.5 + big * 1.2, 0.25 + big * 0.15)
+    this.light(x, h + 1, z, c, 1.5 + big * 0.7, 0.25 + big * 0.15)
     // Rauch zuerst, damit das Licht darüber liegt
     if (element === 'feuer' || element === 'stein') {
       this.smoke(x, 0.4, z, 5 + big * 4, r * 0.95, r * (big === 3 ? 0.4 : 0.55), RAUCH, 0.8 + big * 0.2, 1 + big * 0.5, 0.14 + big * 0.04, big === 3 ? 0.55 : 0.75)
@@ -1699,16 +1768,16 @@ export class Vfx {
       this.smoke(x, 0.3, z, 3 + big * 3, r, r * 0.45, element === 'frost' ? c.kern : TUSCHE, 0.7, 0.8, 0.1, element === 'frost' ? 0.55 : 0.7)
     }
     this.ringFx(x, z, r * 1.08, c, 0.4 + big * 0.1)
-    this.decal.spawn(0.35, 0, x, 0.085, z, 0, r * 2.2, r * 2.2, 3, 0, 0, 0, c, 0.45)
-    this.flash(x, h, z, r * (big === 3 ? 0.95 : 1.15), c, 0.24 + big * 0.06)
+    this.decal.spawn(big === 3 ? 0.1 : 0.35, 0, x, 0.085, z, 0, r * 2.2, r * 2.2, 3, 0, 0, 0, c, 0.45)
+    this.flash(x, h, z, r * (big === 3 ? 0.75 : 1.15), c, big === 3 ? 0.1 : 0.24 + big * 0.06)
     this.sparks(x, h * 0.8, z, 8 + big * 12, r * 2.5, r * 6, c.kern, c.haupt, 0.4 + big * 0.12, 0.45 + big * 0.1, 0.55)
 
     if (element === 'feuer' || element === 'blitz' || element === 'stein') {
-      this.ball.spawn(0.34 + big * 0.14, 0, x, h * 0.9, z, 0, r * 0.62, 0.85, 0, 0, 0, 0, c)
+      this.ball.spawn(big === 3 ? 0.45 : 0.34 + big * 0.14, 0, x, h * 0.9, z, 0, r * (big === 3 ? 0.45 : 0.62), 0.85, 0, 0, 0, 0, c, big === 3 ? 0.7 : 1)
       const lappen = big >= 2 ? 4 + big : big
       for (let i = 0; i < lappen; i++) {
         const a = (i / lappen) * TAU + rnd(-0.4, 0.4), d = r * rnd(0.45, 0.72)
-        this.ball.spawn(0.3 + big * 0.1 + rnd(0, 0.12), 0.04 + i * 0.015, x + Math.cos(a) * d, rnd(0.4, h * 1.2), z + Math.sin(a) * d, 0, r * rnd(0.24, 0.36), 0.9, 0, 0, 0, 0, c)
+        this.ball.spawn(0.3 + big * 0.1 + rnd(0, 0.12), 0.04 + i * 0.015, x + Math.cos(a) * d, rnd(0.4, h * 1.2), z + Math.sin(a) * d, 0, r * rnd(0.24, 0.36) * (big === 3 ? 0.7 : 1), 0.9, 0, 0, 0, 0, c, big === 3 ? 0.75 : 1)
       }
     }
     switch (element) {
@@ -1758,16 +1827,15 @@ export class Vfx {
     if (big >= 2) {
       this.ringFx(x, z, r * 1.45, c, 0.55, 0.09, 0.075, 0.85)
       this.decal.spawn(1.8, 0, x, 0.042, z, rnd(0, TAU), r * 1.15, r * 1.15, 5, 0, 0, 0, c)
-      this.cross(x, h + 0.3, z, r * 1.4, c, 0.3)
+      this.cross(x, h + 0.3, z, r * 1.4, c, big === 3 ? 0.1 : 0.3)
     }
     if (big === 3) {
-      this.onImpulse?.(1)
-      this.pillarFx(x, z, r * 0.28, 26, c, 1.1)
-      this.pillarFx(x, z, r * 0.7, 8, c, 0.8, 0, 0.05)
+      this.onImpulse?.(0.8)
+      this.pillar.spawn(0.8, 0, x, 0, z, 0, r * 0.24, 26, 0, 0, 0, 0, c, 0.6)
+      this.pillar.spawn(0.45, 0.05, x, 0, z, 0, r * 0.6, 7, 0, 0, 0, 0, c, 0.3)
       this.ringFx(x, z, r * 2.1, c, 0.9, 0.2, 0.08)
       this.burst.spawn(0.6, 0.08, x, 1.6, z, 0, r * 2.2, r * 2.2, 5, 0, 0, 0, c)
-      this.flash(x, h * 1.6, z, r * 0.6, GOLD, 0.35, 0.16)
-      this.glow(x, h, z, r * 1.7, c, 0.6, 0, 0.3)
+      this.glow(x, h, z, r * 1.2, c, 0.4, 0, 0.18)
       for (let i = 0; i < 9; i++) {
         const a = (i / 9) * TAU + rnd(-0.3, 0.3), d = r * rnd(0.8, 1.2)
         const bx = x + Math.cos(a) * d, bz = z + Math.sin(a) * d
@@ -1869,7 +1937,8 @@ export class Vfx {
     this.fieldB.begin(); this.decalS.begin(); this.ribbonS.begin(); this.teleB.begin(); this.teleTop.begin(); this.billS.begin(); this.ballS.begin()
     this.pillarS.begin(); this.arcS.begin(); this.spikeS.begin(); this.boltB.begin()
 
-    this.syncFields(w.fields, alpha, dt)
+    if (this.grid && this.grid.version !== this.gridV) this.maskeFuellen()
+    this.syncFields(w.fields, dt)
     this.syncTelegraphs(w.telegraphs)
     this.syncProjectiles(w.projectiles, alpha, dt)
     this.syncPickups(w.pickups, alpha, time)
@@ -1887,7 +1956,7 @@ export class Vfx {
     this.pillarS.end(); this.arcS.end(); this.spikeS.end(); this.boltB.end()
   }
 
-  private syncFields(fields: Field[], alpha: number, dt: number): void {
+  private syncFields(fields: Field[], dt: number): void {
     const order = this.fieldOrder
     order.length = 0
     for (let layer = 0; layer <= 4; layer++) for (let i = 0; i < fields.length; i++) if (FIELD_LAYER[fields[i].kind] === layer) order.push(fields[i])
@@ -1901,7 +1970,8 @@ export class Vfx {
       const fade = Math.max(0, Math.min(1, f.t / 0.15, rest / 0.45))
       const x = f.x, z = f.z, r = f.r
       const y = 0.032 + FIELD_LAYER[f.kind] * 0.004 + (f.id % 7) * 0.0004
-      const type = FIELD_TYPE[f.kind]
+      const sogBoss = f.kind === 'gefahr' && f.data === 1
+      const type = sogBoss ? 13 : FIELD_TYPE[f.kind]
       if (f.kind === 'riss' || f.kind === 'raumriss') {
         const dx = f.x2 - f.x, dz = f.z2 - f.z, half = Math.hypot(dx, dz) / 2
         const wdt = Math.max(0.35, r)
@@ -1923,6 +1993,7 @@ export class Vfx {
           const n = Math.min(lava ? 9 : 14, Math.round(R * R * (lava ? 0.3 : 1.5)) + 2)
           for (let k = 0; k < n; k++) {
             const a = k * 2.39996 + seed * 6, d = R * Math.sqrt((k + 0.5) / n) * (lava ? 0.95 : 0.85)
+            if (this.abgrund(x + Math.cos(a) * d, z + Math.sin(a) * d)) continue
             const flack = 0.8 + 0.2 * Math.sin(T * 7 + k * 2.1)
             const hh = (lava ? 0.45 : 0.72) * (0.7 + hash(f.id + k * 3) * 0.7) * flack * fade
             this.billS.put(x + Math.cos(a) * d, 0, z + Math.sin(a) * d, 0, hh * 0.72, hh, 6, hash(k + f.id), T, 0, 0, 0, FLAMME, fade)
@@ -1939,6 +2010,7 @@ export class Vfx {
           for (let k = 0; k < n; k++) {
             const a = (k / n) * TAU + hash(f.id + k) * 0.3, d = R * (0.86 + hash(k * 7 + f.id) * 0.14)
             const hh = (0.3 + hash(k * 13 + f.id) * 0.55) * fade * Math.min(1, f.t * 6)
+            if (this.abgrund(x + Math.cos(a) * d, z + Math.sin(a) * d)) continue
             this.spikeS.put(x + Math.cos(a) * d, 0, z + Math.sin(a) * d, a, hh * 0.25, hh, 0, 0, 0.5, 0.45, 0, 0, c)
           }
           if (Math.random() < rate * R * 2) this.one(x + rnd(-R, R) * 0.7, rnd(0.2, 0.9), z + rnd(-R, R) * 0.7, TILE.stern, c.kern, 0.45, 0, 0.5, 2, 0.8)
@@ -1966,7 +2038,7 @@ export class Vfx {
           if (Math.random() < rate * r) this.sparks(x + rnd(-r, r) * 0.6, -0.1, z + rnd(-r, r) * 0.6, 1, 0, 0.3, c.kern, c.haupt, 0.25, 1.4, 5, -0.8)
           break
         case 'klingensturm': {
-          this.pillarS.put(x + f.vx * (alpha - 1) / 60, 0, z + f.vz * (alpha - 1) / 60, 0, R * 0.8, 4.2, 2, seed, 0, 0, 0, 0, c, fade)
+          this.pillarS.put(x, 0, z, 0, R * 0.8, 4.2, 2, seed, 0, 0, 0, 0, c, fade)
           for (let k = 0; k < 22; k++) {
             const u = (k / 22 + T * 0.12) % 1
             const a = T * (9 - u * 3) + k * 2.39996, d = R * (0.35 + u * 0.7)
@@ -1990,6 +2062,10 @@ export class Vfx {
           }
           break
         case 'gefahr':
+          if (sogBoss) {
+            if (Math.random() < rate * 70) this.vortex(x, 0.3, z, 1, R, c, 5, 0.8, 0.55)
+            break
+          }
           if (Math.random() < rate * R * R) {
             const a = Math.random() * TAU, d = Math.sqrt(Math.random()) * R * 0.9
             this.sparks(x + Math.cos(a) * d, 0.1, z + Math.sin(a) * d, 1, 0, 0.3, c.kern, c.haupt, 0.35, 0.7, 6, 0, 0, TAU, TILE.punkt, MODE.bild)
@@ -2073,9 +2149,14 @@ export class Vfx {
       if (q.kind !== 'funke') {
         const tw = (time * 0.8 + q.id * 0.37) % 1
         if (tw < 0.3) this.billS.put(x + 0.2, y + 0.3, z, 0, 0.55, 0.55, 2, 0, tw / 0.3, 0, 0, 0, def.pal, 0.9)
-        if (q.kind === 'waechterherz' || q.kind === 'fragment' || q.kind === 'truhe') {
-          this.pillarS.put(x, 0, z, 0, 0.28, 4.5, 0, 0.5, 0.2, 0, 0, 0, q.kind === 'truhe' ? GOLD : def.pal, 0.55)
-        }
+        if (q.kind === 'fragment' || q.kind === 'truhe') {
+          // neue Fähigkeit: hohe Säule und pulsierender Ring, weithin sichtbar
+          const c = q.kind === 'truhe' ? GOLD : def.pal
+          this.pillarS.put(x, 0, z, 0, 0.7, 13, 0, 0.3, 0.2, 0, 0, 0, c, 0.75)
+          this.pillarS.put(x, 0, z, 0, 0.2, 16, 0, 0.7, 0.2, 0, 0, 0, c, 1)
+          const R = 1.5 + Math.sin(time * 4) * 0.15
+          this.fieldB.put(x, 0.066, z, 0, R * 1.3, R * 1.3, 11, 0.3, time, 1, R, 0, c)
+        } else if (q.kind === 'waechterherz') this.pillarS.put(x, 0, z, 0, 0.28, 4.5, 0, 0.5, 0.2, 0, 0, 0, def.pal, 0.55)
       }
     }
     for (let i = 0; i < picks.length; i++) {
@@ -2095,12 +2176,16 @@ export class Vfx {
     const T = this.t
     this.ghostT -= dt
     if (h.whirl > 0) {
-      const c = EC.klinge, fade = Math.min(1, h.whirl / 0.2)
+      // nur Bogenklingen am Rand, innen bleibt die Sicht frei
+      const c = WIRBEL[this.weapon], fade = Math.min(1, h.whirl / 0.2)
       for (let k = 0; k < 3; k++) {
-        this.arcS.put(x, 0.65 + k * 0.4, z, T * 17 + k * 2.1, 2.5 + (k === 1 ? 0.8 : 0.2), k === 1 ? 0.42 : 0.28, 1, k * 0.37, 0.36, 3.9, (k - 1) * 0.5, 0, c, fade)
+        this.arcS.put(x, 0.65 + k * 0.35, z, T * 17 + k * 2.1, k === 1 ? 3.45 : 3.0, k === 1 ? 0.24 : 0.16, 1, k * 0.37, 0.36, 3.6, (k - 1) * 0.4, 0, c, fade * 0.9)
       }
-      this.fieldB.put(x, 0.052, z, 0, 4.4, 4.4, 8, 0.2, T, 0.75 * fade, 3.4, 0, c)
-      if (Math.random() < dt * 30 * this.dens) this.blades(x, 1, z, 1, 16, c, 0.75)
+      this.fieldB.put(x, 0.052, z, 0, 4.4, 4.4, 8, 0.2, T, 0.75 * fade, 3.5, 1, c)
+      if (Math.random() < dt * 24 * this.dens) {
+        const a = Math.random() * TAU
+        this.sparks(x + Math.cos(a) * 3, 1, z + Math.sin(a) * 3, 1, 7, 11, c.kern, c.haupt, 0.4, 0.22, 0.1, 6, a + Math.PI / 2, 0.3, TILE.klinge)
+      }
       if (Math.random() < dt * 12) this.smoke(x + rnd(-2, 2), 0.15, z + rnd(-2, 2), 1, 1, 0.8, STAUB, 0.45, 0.4, 0, 0.55)
     }
     if (h.thrust > 0) {

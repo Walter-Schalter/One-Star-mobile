@@ -6,7 +6,7 @@ import { FOUND_SKILLS, RECIPES, rankCost, type Cost, type Recipe } from '../data
 import { LAGER } from '../data/story'
 import { computeBuild, xpNeed } from './build'
 import type { Save } from './save'
-import { makeFloor } from '../sim/floors'
+import { makeCamp, makeFloor } from '../sim/floors'
 import type { CompanionId, GameEvent, GearId, Input, MaterialId, SkillId, WeaponId } from '../sim/types'
 import { World } from '../sim/world'
 
@@ -33,10 +33,22 @@ export class Session {
   startFloor(n: number, seed = (Math.random() * 1e9) | 0): World {
     this.floor = n
     const { grid, spec } = makeFloor(n, seed)
+    const gift = FOUND_SKILLS[n]
+    spec.gift = !!gift && !this.save.skills[gift]
+    if (this.save.flags.includes('fund_' + n)) spec.fund = null
     this.world = new World(grid, computeBuild(this.save), spec, seed)
     this.gains = { xp: 0, levels: 0, mats: {}, kills: 0 }
     this.seen = 0
     if (n <= this.save.cleared + 1) this.save.next = Math.max(n, this.save.next ?? 0) || n
+    return this.world
+  }
+  /** Das Lager als friedliche Welt ohne Gegner. */
+  startCamp(): World {
+    this.floor = 0
+    const { grid, spec } = makeCamp()
+    this.world = new World(grid, computeBuild(this.save), spec, 7)
+    this.gains = { xp: 0, levels: 0, mats: {}, kills: 0 }
+    this.seen = 0
     return this.world
   }
   refresh(): void { this.world?.setBuild(computeBuild(this.save)) }
@@ -58,7 +70,9 @@ export class Session {
     const s = this.save
     switch (ev.e) {
       case 'pickup':
-        if (ev.kind === 'funke') this.addXp(ev.amount * Math.pow(1.3, this.floor - 1))
+        if (ev.kind === 'fragment') { const id = 'fund_' + ev.amount; if (!s.flags.includes(id)) { s.flags.push(id); this.news.push({ k: 'fund', id: String(ev.amount) }); this.dirty = true } }
+        else if (ev.kind === 'truhe') { const id = FOUND_SKILLS[this.floor]; if (id) this.unlockSkill(id) }
+        else if (ev.kind === 'funke') this.addXp(ev.amount * Math.pow(1.3, this.floor - 1))
         else if (ev.kind in s.mats) { const m = ev.kind as MaterialId; s.mats[m] += ev.amount; this.gains.mats[m] = (this.gains.mats[m] ?? 0) + ev.amount }
         break
       case 'combo':

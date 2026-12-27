@@ -22,22 +22,25 @@ interface Theme {
   /** Aufhelllicht vom Boden und Lichtbahnen */
   bounce: number; shafts: number
   stars: number
+  /** Bodengliederung: Wege, Beete, Stege, Mosaike */
+  path: number; bed: number; plank: number; mosaicA: number; mosaicB: number
   land: LandStyle
   grade: Grade
 }
 
 const THEMES: Record<ThemeId, Theme> = {
   abendgarten: {
-    sun: 0xffbc74, sunIntensity: 4.2, sunDir: [-0.72, 0.6, 0.34],
-    hemiSky: 0xaab0f4, hemiGround: 0x9a7058, hemiIntensity: 1.25,
+    sun: 0xffb060, sunIntensity: 5.0, sunDir: [-0.74, 0.47, 0.36],
+    hemiSky: 0x8ea0ff, hemiGround: 0x8a6468, hemiIntensity: 1.05,
     fill: 0x8a8cff, fillIntensity: 0.5,
     skyTop: 0x5a52a8, skyHorizon: 0xf0947c, skyLow: 0xb46c9e,
     cloudLit: 0xffb8a8, cloudShade: 0x8a6aae, abyss: 0x6a4a88,
     fog: 0xb884b0, fogNear: 34, fogFar: 120,
-    floor: 0xd8d4c6, floorRough: 1, moss: 0x5c7032, inlay: 0xd8a870,
+    floor: 0xcfc8bc, floorRough: 1, moss: 0x5c7032, inlay: 0xd8a870,
+    path: 0xe4d8c0, bed: 0x6c8434, plank: 0xa86444, mosaicA: 0x8c6450, mosaicB: 0x506468,
     bounce: 0xc87850, shafts: 0xffb070, stars: 0,
     land: { low: 0x59703a, mid: 0x8a8448, high: 0x8a6458, peak: 0xf0c8b8, water: 0xf0a088, sun: 0xffc890, shade: 0x54508c, haze: 0x8a5e96, lights: 0 },
-    grade: { exposure: 1.0, shadows: 0x7c7e8c, highlights: 0x86817a, saturation: 1.06, contrast: 1.06, vignette: 0.24, bloom: 0.75, threshold: 1.05, ao: 0.8 },
+    grade: { exposure: 1.0, shadows: 0x787c94, highlights: 0x8a8278, saturation: 1.06, contrast: 1.06, vignette: 0.24, bloom: 0.75, threshold: 1.05, ao: 0.8 },
   },
   sternwarte: {
     sun: 0xffd2a0, sunIntensity: 2.6, sunDir: [-0.5, 0.72, 0.45],
@@ -47,21 +50,23 @@ const THEMES: Record<ThemeId, Theme> = {
     cloudLit: 0xa89ae8, cloudShade: 0x3a3274, abyss: 0x241c54,
     fog: 0x4a3a80, fogNear: 36, fogFar: 120,
     floor: 0x9aa0cc, floorRough: 0.5, moss: 0x3a5a78, inlay: 0xe0b060,
+    path: 0xc4bce8, bed: 0x2c5878, plank: 0x6a4468, mosaicA: 0x38307c, mosaicB: 0x7c5ca0,
     bounce: 0x6a50c0, shafts: 0x9a88ff, stars: 0.8,
     land: { low: 0x2c3c70, mid: 0x46508c, high: 0x5a4a80, peak: 0xc8c0f0, water: 0x8ab0f0, sun: 0xc8b0e8, shade: 0x343078, haze: 0x2e2464, lights: 0.5 },
     grade: { exposure: 1.05, shadows: 0x7a7c92, highlights: 0x84807c, saturation: 1.04, contrast: 1.06, vignette: 0.24, bloom: 0.8, threshold: 1.05, ao: 0.7 },
   },
   nacht: {
-    sun: 0xa8c0ff, sunIntensity: 2.3, sunDir: [-0.45, 0.76, 0.46],
-    hemiSky: 0x6478d8, hemiGround: 0x3c2c58, hemiIntensity: 1.5,
+    sun: 0xbcc8f0, sunIntensity: 2.3, sunDir: [-0.45, 0.76, 0.46],
+    hemiSky: 0x7880c0, hemiGround: 0x48344e, hemiIntensity: 1.5,
     fill: 0xff9a58, fillIntensity: 0.45,
     skyTop: 0x060818, skyHorizon: 0x26285c, skyLow: 0x10142e,
     cloudLit: 0x5464b0, cloudShade: 0x1a1e48, abyss: 0x0e1230,
     fog: 0x1e2450, fogNear: 36, fogFar: 110,
-    floor: 0x9ca8d8, floorRough: 0.75, moss: 0x2c5c58, inlay: 0xc8a870,
+    floor: 0xaaaac4, floorRough: 0.75, moss: 0x2c5c58, inlay: 0xc8a870,
+    path: 0xd0c8d8, bed: 0x2c6458, plank: 0x8a5a58, mosaicA: 0x503878, mosaicB: 0x2c587c,
     bounce: 0x30508a, shafts: 0x6080ff, stars: 1,
     land: { low: 0x182448, mid: 0x223058, high: 0x2c2c50, peak: 0x8a9ad0, water: 0x5a78c0, sun: 0x8098e0, shade: 0x1c2050, haze: 0x0e1230, lights: 1.2 },
-    grade: { exposure: 1.08, shadows: 0x767c96, highlights: 0x86827c, saturation: 1.02, contrast: 1.08, vignette: 0.28, bloom: 0.95, threshold: 1.0, ao: 0.65 },
+    grade: { exposure: 1.08, shadows: 0x767c96, highlights: 0x86827c, saturation: 0.9, contrast: 1.09, vignette: 0.28, bloom: 0.95, threshold: 1.0, ao: 0.65 },
   },
 }
 
@@ -662,10 +667,10 @@ function postObs(): { stone: THREE.BufferGeometry; brass: THREE.BufferGeometry }
   m.add(ring(0.82, 0.05), BRASS, mat(0, 0.42, 0, 0, 1, 1, 1, Math.PI / 2))
   m.add(ring(0.94, 0.045), BRASS, mat(0, 2.31, 0, 0, 1, 1, 1, Math.PI / 2))
   // Messingkuppel mit Rippen und Spitze
-  m.add(new THREE.SphereGeometry(0.64, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0xc8904a, mat(0, 2.44, 0, 0, 1, 0.92, 1))
-  for (let i = 0; i < 4; i++) m.add(new THREE.TorusGeometry(0.65, 0.03, 3, 10, Math.PI), BRASS, mat(0, 2.44, 0, (i * Math.PI) / 4, 1, 0.92, 1))
-  m.add(cyl(0.03, 0.08, 0.5, 6), BRASS, mat(0, 3.22, 0))
-  m.add(gem(0.11, 0.17), 0xffe0a0, mat(0, 3.55, 0))
+  m.add(new THREE.SphereGeometry(0.5, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2), 0x9a7040, mat(0, 2.44, 0, 0, 1, 0.92, 1))
+  for (let i = 0; i < 4; i++) m.add(new THREE.TorusGeometry(0.51, 0.025, 3, 10, Math.PI), BRASS, mat(0, 2.44, 0, (i * Math.PI) / 4, 1, 0.92, 1))
+  m.add(cyl(0.03, 0.07, 0.6, 6), BRASS, mat(0, 3.13, 0))
+  m.add(gem(0.1, 0.17), 0xffe0a0, mat(0, 3.48, 0))
   return { stone: b.done(), brass: m.done() }
 }
 
@@ -783,6 +788,37 @@ function basin(r: () => number, obs: boolean): { stone: THREE.BufferGeometry; wa
   }
   return { stone: b.done(), water, extra: e.done() }
 }
+/** aufgerissene Zelle: Erdloch, hochgestemmte Platten, Mauerfuß mit Bruchkante, große Stücke */
+function wreck(r: () => number): { earth: THREE.BufferGeometry; slabs: THREE.BufferGeometry; stone: THREE.BufferGeometry; tiles: THREE.BufferGeometry; beam: THREE.BufferGeometry } {
+  const e = new Builder(), p = new Builder(), b = new Builder(), t = new Builder(), w = new Builder()
+  const rim = Array.from({ length: 14 }, (_, i) => { const a = (-i / 14) * Math.PI * 2, d = 0.75 + r() * 0.5; return [Math.cos(a) * d, 0.012, Math.sin(a) * d] })
+  e.add(faces(rim.map((q, i) => [[0, 0.012, 0], q, rim[(i + 1) % rim.length]]), false), 0xffffff)
+  // Platten am Rand des Lochs, schräg hochgestemmt
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + r() * 0.5, d = 0.85 + r() * 0.35, s = 0.32 + r() * 0.34
+    p.add(chamferBox(s, 0.1, s * 0.75, 0.025), r() < 0.5 ? 0xd0c4b4 : 0xb0a49c, mat(Math.cos(a) * d, 0.05 + r() * 0.1, Math.sin(a) * d, -a, 1, 1, 1, 0, 0.15 + r() * 0.45))
+  }
+  // Reste der Mauer: unregelmäßig gebrochene Blöcke
+  for (let i = 0; i < 6; i++) {
+    const x = -0.72 + (i % 3) * 0.72 + (r() - 0.5) * 0.2, z = (i < 3 ? -0.38 : 0.38) + (r() - 0.5) * 0.3
+    if (r() < 0.25) continue
+    const hh = 0.14 + r() * r() * 0.6
+    b.box(x - 0.3, x + 0.3, 0, hh, z - 0.26, z + 0.26, r() < 0.5 ? STONE : STONE_DARK, 0.06)
+    b.add(rock(r, 0.2), STONE_LIGHT, mat(x + (r() - 0.5) * 0.2, hh, z, r() * 6, 1, 0.8, 1, r() - 0.5, r() - 0.5))
+  }
+  // umgestürzte Mauerstücke
+  for (let i = 0; i < 3; i++) {
+    const a = r() * 6.3, d = 0.7 + r() * 0.5
+    b.box(Math.cos(a) * d - 0.3, Math.cos(a) * d + 0.3, 0.02, 0.26 + r() * 0.16, Math.sin(a) * d - 0.2, Math.sin(a) * d + 0.2, i % 2 ? STONE : STONE_LIGHT, 0.07)
+  }
+  // ein großes Stück Dach und ein Balken
+  const a = r() * 6.3, x = Math.cos(a) * 0.45, z = Math.sin(a) * 0.45
+  t.add(chamferBox(1.25, 0.11, 0.8, 0.03), SLAB, mat(x, 0.3, z, a, 1, 1, 1, 0.28, 0.2))
+  for (let i = 0; i < 4; i++) t.add(cyl(0.05, 0.05, 0.82, 5), TILE, mat(x + Math.cos(a) * (i - 1.5) * 0.3, 0.385 - (i - 1.5) * 0.057, z - Math.sin(a) * (i - 1.5) * 0.3, a, 1, 1, 1, Math.PI / 2 + 0.28, 0))
+  w.add(chamferBox(1.7, 0.15, 0.17, 0.03), WOOD, mat((r() - 0.5) * 0.5, 0.36, (r() - 0.5) * 0.5, a + 1.3, 1, 1, 1, 0, 0.17))
+  return { earth: e.done(), slabs: p.done(), stone: b.done(), tiles: t.done(), beam: w.done() }
+}
+
 /** kleine Kristallsplitter am Mauerfuß (statt Gras) */
 function shards(r: () => number): THREE.BufferGeometry {
   const b = new Builder()
@@ -822,7 +858,7 @@ void main() {
   float fr = pow(1.0 - max(dot(n, v), 0.0), 3.0);
   vec3 refl = reflect(-v, n);
   vec3 sky = uSky * (0.75 + 0.6 * smoothstep(-0.25, 0.3, sin(refl.x * 9.0 + refl.z * 6.0 + uTime * 0.4)));
-  vec3 c = mix(uDeep, sky, clamp(0.3 + fr * 2.2, 0.0, 1.0));
+  vec3 c = mix(uDeep, sky, clamp(0.06 + fr * 2.0, 0.0, 0.8));
   c += uSun * pow(max(dot(refl, normalize(uSunDir + vec3(0.0, 0.2, -1.2))), 0.0), 60.0) * 1.6;
   gl_FragColor = vec4(c, 1.0);
 }`
@@ -838,7 +874,7 @@ varying float vSeed;
 void main() {
   float a = smoothstep(0.0, 0.5, vUv.x) * smoothstep(1.0, 0.5, vUv.x) * smoothstep(0.0, 0.45, vUv.y) * smoothstep(1.0, 0.6, vUv.y);
   a *= 0.65 + 0.35 * sin(vUv.x * 17.0 + vSeed + uTime * 0.35);
-  gl_FragColor = vec4(uColor * a * 0.16, 1.0);
+  gl_FragColor = vec4(uColor * a * 0.09, 1.0);
 }`
 
 // ---------------------------------------------------------------- Texturen für Flecken und Leuchten
@@ -921,8 +957,9 @@ class Batch {
   private hidden = new Set<number>()
   private rgb = new Float32Array(0)
   private bounds = new Float32Array(0)
-  /** Anteil der Instanzen bei weniger Details */
+  /** Anteil der Instanzen, die gezeichnet werden (Bewuchs: thin) */
   detail = 1
+  thin = false
   dirty = false
   constructor(readonly geo: THREE.BufferGeometry, readonly material: THREE.Material, readonly cast = true, readonly receive = true) {}
   add(m: THREE.Matrix4, color = 0xffffff, visible = true): Ref {
@@ -1202,14 +1239,17 @@ export class Environment {
   private scorchMesh: THREE.InstancedMesh | null = null
   private scorchInfo = new Float32Array(64 * 2)
   private scorchNext = 0
+  private themeId: ThemeId = 'abendgarten'
+  private kit = new Uint8Array(0)
   private w = 0
   private h = 0
   private cells = new Uint8Array(0)
   private cellRefs: Ref[][] = []
   private armRefs: Ref[][] = []
   private stumpRefs: Ref[] = []
-  private rubbleRefs: Ref[] = []
+  private rubbleRefs: Ref[][] = []
   private floorAo: THREE.DataTexture | null = null
+  private zones: THREE.DataTexture | null = null
   private aoDirty = false
   private rand = rng(1)
   private push8 = Array.from({ length: PUSHES }, () => new THREE.Vector4(0, 0, 1, 0))
@@ -1232,6 +1272,16 @@ export class Environment {
     uMoss: { value: new THREE.Color() },
     uInlay: { value: new THREE.Color() },
     uCons: { value: 0 },
+    uZones: { value: null as THREE.Texture | null },
+    uWood: { value: null as THREE.Texture | null },
+    uGround: { value: null as THREE.Texture | null },
+    uPath: { value: new THREE.Color() },
+    uBed: { value: new THREE.Color() },
+    uPlank: { value: new THREE.Color() },
+    uMosaicA: { value: new THREE.Color() },
+    uMosaicB: { value: new THREE.Color() },
+    /** Mosaike in Kammermitten: x, z, Radius */
+    uMed: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
     uSunView: { value: new THREE.Vector3(0, 1, 0) },
     uSunCol: { value: new THREE.Color() },
   }
@@ -1263,7 +1313,14 @@ export class Environment {
     this.hemi.color.set(t.hemiSky); this.hemi.groundColor.set(t.hemiGround); this.hemi.intensity = t.hemiIntensity
     this.scene.fog = new THREE.Fog(t.fog, t.fogNear, t.fogFar)
     this.scene.background = new THREE.Color(t.skyLow)
-    this.u.uAbyss.value.set(t.abyss)
+    this.u.uAbyss.value.set(t.land.haze)
+    this.u.uBounce.value.set(t.bounce)
+    this.u.uMoss.value.set(t.moss)
+    this.u.uInlay.value.set(t.inlay)
+    this.u.uCons.value = t === THEMES.abendgarten ? 0 : 1
+    this.u.uSunCol.value.set(t.sun)
+    this.u.uPath.value.set(t.path); this.u.uBed.value.set(t.bed); this.u.uPlank.value.set(t.plank)
+    this.u.uMosaicA.value.set(t.mosaicA); this.u.uMosaicB.value.set(t.mosaicB)
   }
 
   private applyShadowQuality(): void {
@@ -1283,7 +1340,11 @@ export class Environment {
 
   private applyDetail(): void {
     const k = DETAIL[this.quality]
-    for (const d of this.detailMeshes) d.mesh.count = Math.floor(d.full * k)
+    for (const b of this.batches) if (b.thin) b.detail = k
+    this.cullDirty = true
+    const q = this.quality !== 'niedrig'
+    this.u.uShaft.value.set(this.theme.shafts).multiplyScalar(q ? 0.13 : 0)
+    if (this.beams) this.beams.visible = q
     if (this.petalsAir) (this.petalsAir.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.floor(200 * k)
     for (const c of this.cloudMeshes) if (c.userData.wisp) c.visible = this.quality !== 'niedrig'
   }
@@ -1368,8 +1429,9 @@ varying float vHide;
 uniform float uTime, uCons;
 uniform vec3 uAbyss, uBounce, uShaft, uMoss, uInlay, uSunView, uSunCol;
 uniform sampler2D uWear;
-${o.floor ? `uniform sampler2D uFloorAo, uDetailTex;
+${o.floor ? `uniform sampler2D uFloorAo, uDetailTex, uZones, uWood, uGround;
 uniform vec2 uMapSize;
+uniform vec3 uPath, uBed, uPlank, uMosaicA, uMosaicB, uMed[8];
 vec2 envHash(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
 float envSeg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0)); }` : ''}`)
       if (o.fade === 'weg') f = f.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
@@ -1399,30 +1461,76 @@ float envInlay = 0.0;
   float macro2 = clamp(texture2D(uDetailTex, vEnvW.xz / 19.0 + 0.37).g - 0.6, -0.3, 0.3);
   diffuseColor.rgb *= 1.0 + macro * 0.2 + macro2 * 0.18;
   diffuseColor.rgb *= mix(vec3(0.95, 0.98, 1.06), vec3(1.05, 0.99, 0.93), smoothstep(-0.25, 0.25, macro));
-  // Intarsie in der Raummitte
-  vec2 c = vEnvW.xz - uMapSize * 0.5;
-  float r = length(c), a = atan(c.y, c.x);
-  float ringL = max(1.0 - smoothstep(0.1, 0.16, abs(r - 6.2)), 1.0 - smoothstep(0.06, 0.1, abs(r - 5.6)));
-  ringL = max(ringL, (1.0 - smoothstep(0.08, 0.13, abs(r - 2.4))));
-  float star = 1.0 - smoothstep(0.0, 0.05, r - 2.4 - 3.0 * pow(abs(cos(a * 4.0)), 14.0));
-  float dash = step(5.6, r) * step(r, 6.2) * step(0.72, fract(a * 24.0 / 6.2832));
-  float wear = smoothstep(0.42, 0.62, texture2D(uDetailTex, vEnvW.xz / 9.0).g);
-  wear = mix(wear, 1.0, uCons);
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.6, 0.45, 0.5), max(star * step(2.4, r) * 0.7, dash * 0.8) * wear);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uInlay * 0.55, ringL * wear * 0.7);
+  vec2 pw = vEnvW.xz;
+  vec4 zone = texture2D(uZones, pw / uMapSize);
+  vec4 wob = texture2D(uWear, pw / 4.3);
+  float wear = mix(smoothstep(0.35, 0.6, texture2D(uDetailTex, pw / 9.0).g), 1.0, uCons);
+  // Wege: helle, kleinere Platten mit dunklem Saum
+  float path = zone.r;
+  diffuseColor.rgb = mix(diffuseColor.rgb, uPath * texture2D(uGround, vec2(pw.x, -pw.y) / 3.4).rgb * 0.9, smoothstep(0.45, 0.55, path));
+  diffuseColor.rgb *= 1.0 - 0.4 * smoothstep(0.2, 0.42, path) * (1.0 - smoothstep(0.58, 0.8, path));
+  // Mosaikstreifen in Durchgängen
+  {
+    float m = zone.a;
+    vec2 q = vec2(pw.x + pw.y, pw.x - pw.y) * 1.25;
+    vec2 cell = floor(q), f = abs(fract(q) - 0.5);
+    vec3 col = mod(cell.x + cell.y, 2.0) < 0.5 ? uMosaicA : uMosaicB;
+    col *= (0.8 + wob.a * 0.4) * (1.0 - 0.35 * smoothstep(0.4, 0.47, max(f.x, f.y)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, col * (0.5 + dot(diffuseColor.rgb, vec3(1.0))), smoothstep(0.55, 0.65, m) * 0.6);
+    diffuseColor.rgb = mix(diffuseColor.rgb, uInlay * 0.4, smoothstep(0.25, 0.4, m) * (1.0 - smoothstep(0.55, 0.65, m)) * 0.7);
+  }
+  // große Mosaike in den Kammermitten
+  float ringL = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float R = uMed[i].z;
+    if (R <= 0.0) continue;
+    vec2 c = pw - uMed[i].xy;
+    float r = length(c) / R;
+    if (r > 1.08) continue;
+    float a = atan(c.y, c.x);
+    float petal = 0.34 + 0.3 * pow(abs(cos(a * 4.0)), 3.0);
+    vec3 col = r < 0.16 ? uMosaicB : r < petal ? uMosaicA : r < 0.78 ? uPath * 0.55 : mix(uMosaicB, uMosaicA, step(0.5, fract(a * 16.0 / 6.2832)));
+    col *= 0.85 + wob.a * 0.3;
+    float inside = 1.0 - smoothstep(0.99, 1.02, r);
+    diffuseColor.rgb = mix(diffuseColor.rgb, col * (0.55 + dot(diffuseColor.rgb, vec3(1.1))), inside * (0.3 + 0.2 * wear));
+    float lines = min(min(abs(r - 1.0), abs(r - 0.78)) - 0.012, min(abs(r - petal) - 0.008, abs(r - 0.16) - 0.01)) * R;
+    ringL = max(ringL, 1.0 - smoothstep(0.02, 0.09, lines));
+  }
+  diffuseColor.rgb = mix(diffuseColor.rgb, uInlay * 0.7, ringL * wear);
+  // Holzstege an den offenen Kanten
+  {
+    float k = smoothstep(0.45, 0.55, zone.b + (wob.b - 0.5) * 0.1);
+    float board = floor(pw.y / 0.4);
+    float along = pw.x / 2.6 + board * 0.37;
+    vec3 wd = uPlank * texture2D(uWood, vec2(pw.x / 1.6 + board * 0.37, pw.y / 1.6)).rgb * (0.85 + 0.3 * fract(sin(board * 12.9) * 43.7 + floor(along) * 0.61));
+    float gap = max(1.0 - smoothstep(0.03, 0.07, abs(fract(pw.y / 0.4) - 0.5) * -1.0 + 0.5), 1.0 - smoothstep(0.006, 0.016, abs(fract(along) - 0.5)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, wd * (1.0 - gap * 0.7), k);
+  }
+  // Beete mit Steinrand
+  {
+    float g = zone.g + (wob.b - 0.5) * 0.45;
+    vec4 wr3 = texture2D(uWear, pw / 2.6 + 0.21);
+    vec3 soil = uBed * (0.45 + wr3.b * 0.8 + (wr3.a - 0.5) * 0.6);
+    diffuseColor.rgb = mix(diffuseColor.rgb, soil, smoothstep(0.46, 0.56, g));
+    float rim = smoothstep(0.26, 0.34, g) * (1.0 - smoothstep(0.46, 0.54, g));
+    diffuseColor.rgb = mix(diffuseColor.rgb, uPath * (0.2 + 0.2 * step(0.3, wr3.a)), rim * 0.75 * step(0.04, zone.g));
+  }
   if (uCons > 0.5) {
     // eingelegte Sternbilder
     vec2 g = vEnvW.xz / 7.0, id = floor(g), q = (g - id) * 7.0;
-    vec2 p0 = 1.0 + envHash(id) * 2.2, p1 = vec2(3.6, 0.9) + envHash(id + 7.0) * 2.0;
-    vec2 p2 = vec2(3.2, 3.6) + envHash(id + 13.0) * 2.4, p3 = vec2(0.8, 3.8) + envHash(id + 29.0) * 2.2;
+    vec2 p0 = 1.6 + envHash(id) * 1.4, p1 = vec2(3.3, 1.5) + envHash(id + 7.0) * 1.4;
+    vec2 p2 = vec2(3.4, 3.3) + envHash(id + 13.0) * 1.8, p3 = vec2(1.6, 3.5) + envHash(id + 29.0) * 1.6;
     float line = min(min(envSeg(q, p0, p1), envSeg(q, p1, p2)), envHash(id + 3.0).x > 0.5 ? envSeg(q, p2, p3) : envSeg(q, p1, p3));
     float dots = 9.0;
     vec2 ps[4] = vec2[4](p0, p1, p2, p3);
     for (int i = 0; i < 4; i++) { vec2 d = abs(q - ps[i]); dots = min(dots, pow(sqrt(d.x) + sqrt(d.y), 2.0) * 0.6); }
     float l = 1.0 - smoothstep(0.012, 0.035, line);
     float s = 1.0 - smoothstep(0.1, 0.17, dots);
-    envInlay = max(l * 0.55, s) * step(6.6, r);
-    diffuseColor.rgb = mix(diffuseColor.rgb, uInlay * 0.8, max(envInlay, s * 0.9));
+    envInlay = max(l * 0.3, s) * step(0.3, envHash(id + 41.0).x);
+    // kleine Einzelsterne dazwischen
+    vec2 g2 = vEnvW.xz / 2.3, id2 = floor(g2), q2 = abs((g2 - id2 - 0.2 - 0.6 * envHash(id2 + 5.0)) * 2.3);
+    float tiny = (1.0 - smoothstep(0.03, 0.08, sqrt(q2.x * q2.y) + (q2.x + q2.y) * 0.3)) * step(0.55, envHash(id2).y);
+    diffuseColor.rgb = mix(diffuseColor.rgb, uInlay * 0.8, max(envInlay, tiny * 0.7));
   }
   // Risse, Flecken und Moos (am stärksten in den Winkeln an Mauern)
   float ao = texture2D(uFloorAo, vEnvW.xz / uMapSize).r;
@@ -1432,7 +1540,7 @@ float envInlay = 0.0;
   diffuseColor.rgb *= 1.0 - wr2.g * 0.16;
   float nearW = smoothstep(0.02, 0.35, 1.0 - ao);
   float moss = smoothstep(0.5, 0.68, wr.b + nearW * 0.22 - 0.07) * max(nearW, smoothstep(0.62, 0.8, wr2.b) * 0.7);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uMoss * (0.5 + wr.a), moss * 0.8);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uMoss * (0.5 + wr.a), moss * 0.8 * (1.0 - zone.b));
   // Kontaktschatten an Mauern und Dingen
   diffuseColor.rgb *= mix(vec3(0.38, 0.34, 0.5), vec3(1.0), ao);
 }`)
@@ -1473,8 +1581,9 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
     return cx < 0 || cz < 0 || cx >= this.w || cz >= this.h ? VOID : this.cells[cz * this.w + cx]
   }
 
-  build(grid: Grid, theme: ThemeId, seed: number): void {
+  build(grid: Grid, theme: ThemeId, seed: number, floor = 1): void {
     this.clear()
+    this.themeId = theme
     this.theme = THEMES[theme]
     this.applyTheme()
     const w = this.w = grid.w, h = this.h = grid.h
@@ -1485,56 +1594,104 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
     this.stumpRefs = []; this.rubbleRefs = []
     this.u.uMapSize.value.set(w * CELL, h * CELL)
     this.u.uDetailTex.value = textureSet('stein').map
+    this.u.uWear.value = wearTexture()
+    this.u.uWood.value = textureSet('holz').map
+    this.u.uGround.value = textureSet('pflaster').map
+    // Bereich je Zelle: 0 Garten, 1 Sternwarte; nachts beides gemischt
+    this.kit = new Uint8Array(w * h)
+    for (let cz = 0; cz < h; cz++) for (let cx = 0; cx < w; cx++) {
+      this.kit[cz * w + cx] = theme === 'abendgarten' ? 0 : theme === 'sternwarte' ? 1 : rng(seed + ((cx / 8) | 0) * 131 + ((cz / 7) | 0) * 977)() < 0.5 ? 1 : 0
+    }
+    const night = theme === 'nacht'
 
     // ---- Materialien
-    const stone = this.surface('stein', { fade: true })
+    const stone = this.surface('stein', { fade: 'kappen' })
     const edge = this.surface('stein', {})
     const stoneLow = this.surface('stein', {})
-    const wood = this.surface('holz', { fade: true })
+    const wood = this.surface('holz', { fade: 'kappen' })
     const woodLow = this.surface('holz', {})
-    const roofUv = this.patch(createMaterial('ziegel', { side: THREE.DoubleSide }), { fade: true })
-    const metal = this.surface('bronze', { fade: true }, { roughness: 0.75, emissive: 0x2a1606 })
-    const paper = this.plain({ fade: true, glow: 2.3 }, { color: 0xffa050 })
-    const window_ = this.plain({ fade: true, glow: 0.95 }, { color: 0xff9448 })
-    const leaves = this.plain({ fade: true, sway: true }, { side: THREE.DoubleSide, roughness: 0.9 })
-    const blossoms = this.plain({ fade: true, sway: true, glow: 0.16 }, { side: THREE.DoubleSide, roughness: 0.85 })
-    const grass = this.plain({ sway: true, glow: 0.05 }, { side: THREE.DoubleSide, roughness: 0.95 })
-    const cloth = this.plain({ fade: true, sway: true, glow: 0.04 }, { side: THREE.DoubleSide, roughness: 0.95 })
-    const earth = this.surface('moos', { fade: true })
+    const roofUv = this.patch(createMaterial('ziegel', { side: THREE.DoubleSide }), { fade: 'kappen' })
+    const metal = this.surface('bronze', { fade: 'kappen' }, { roughness: 0.75, emissive: 0x2a1606 })
+    const brass = this.plain({ fade: 'kappen', sss: 0.04 }, { metalness: 0.55, roughness: 0.38, emissive: 0x241404 })
+    const brassSpin = this.plain({ fade: 'kappen', spin: true }, { metalness: 0.55, roughness: 0.34, emissive: 0x2e1a06 })
+    const paper = this.plain({ fade: 'kappen', glow: night ? 2.6 : 2.2, sss: 0.6 }, { color: 0xffa050 })
+    const flame = this.plain({ fade: 'weg', glow: 4 }, { color: 0xffa848 })
+    const window_ = this.plain({ fade: 'kappen', glow: 0.95 }, { color: 0xff9448 })
+    const glass = this.plain({ fade: 'kappen', glow: night ? 1.25 : 0.7, sss: 0.5 }, { roughness: 0.2 })
+    const crystal = this.plain({ fade: 'kappen', glow: 0.55, sss: 1.1 }, { roughness: 0.18, metalness: 0.1, flatShading: true })
+    const floating = this.plain({ fade: 'weg', glow: 0.8, sss: 1.0, bob: true }, { roughness: 0.2, flatShading: true })
+    const shard = this.plain({ glow: 0.45, sss: 0.8 }, { roughness: 0.25, flatShading: true })
+    const porcelain = this.plain({ fade: 'kappen', glow: 0.04 }, { roughness: 0.45 })
+    const leaves = this.plain({ fade: 'weg', sway: true, sss: 0.45 }, { side: THREE.DoubleSide, roughness: 0.9 })
+    const blossoms = this.plain({ fade: 'weg', sway: true, glow: 0.12, sss: 0.5 }, { side: THREE.DoubleSide, roughness: 0.85 })
+    const grass = this.plain({ sway: true, glow: 0.04, sss: 0.35 }, { side: THREE.DoubleSide, roughness: 0.95 })
+    const cloth = this.plain({ fade: 'weg', sway: true, glow: 0.04, sss: 0.35 }, { side: THREE.DoubleSide, roughness: 0.95 })
+    const earth = this.surface('moos', { fade: 'kappen' })
+    const water = new THREE.ShaderMaterial({
+      vertexShader: WATER_VERT, fragmentShader: WATER_FRAG,
+      uniforms: {
+        uTime: this.u.uTime, uSun: { value: new THREE.Color(this.theme.sun) }, uSunDir: { value: new THREE.Vector3(...this.theme.sunDir) },
+        uDeep: { value: new THREE.Color(theme === 'abendgarten' ? 0x1c3050 : 0x0c1038) },
+        uSky: { value: new THREE.Color(theme === 'abendgarten' ? 0xc08090 : theme === 'nacht' ? 0x4a60c0 : 0x8a7ae0) },
+      },
+    })
 
     // ---- Instanz-Sammlungen
-    const batches: Batch[] = []
+    const batches = this.batches
     const B = (geo: THREE.BufferGeometry, m: THREE.Material, cast = true, receive = true) => { const b = new Batch(geo, m, cast, receive); batches.push(b); return b }
     const geoR = rng(seed + 1234)
+    // Garten
     const arms = [B(armStone('glatt', geoR), stone), B(armStone('fenster', geoR), stone), B(armStone('bruch', geoR), stone)]
-    const armW = B(armWood(), wood), armR = B(armRoof(), roofUv)
+    const armW = B(armWood(), wood, false), armR = B(armRoof(), roofUv)
     const lat = lattice()
-    const latW = B(lat.wood, wood), latG = B(lat.glow, window_, false, false)
-    const pStone = B(postStone(geoR), stone), pWood = B(postWood(), wood), pRoof = B(postRoof(), roofUv)
+    const latW = B(lat.wood, wood, false), latG = B(lat.glow, window_, false, false)
+    const pStone = B(postStone(geoR), stone), pWood = B(postWood(), wood, false), pRoof = B(postRoof(), roofUv)
     const vine = B(vines(geoR), leaves, false), flag = B(banner(), cloth)
-    const colS = B(pillarStone(), stone), colW = B(pillarWood(), wood), colT = B(pillarTrim(), metal), colR = B(pillarRoof(), roofUv), colL = B(pillarLamp(), paper, false, false)
+    const colS = B(pillarStone(), stone), colW = B(pillarWood(), wood), colT = B(pillarTrim(), metal, false), colR = B(pillarRoof(), roofUv), colL = B(pillarLamp(), paper, false, false)
     const lg = lanternStone(geoR)
     const lanS = B(lg.stone, stone), lanG = B(lg.glow, paper, false, false)
-    const plant = B(planter(geoR), stone), dirt = B(soil(), earth, false)
+    const plant = B(planter(geoR), stone, false), dirt = B(soil(), earth, false)
     const tree = cherryTree(geoR)
     const trunk = B(tree.wood, wood)
     const clump = B(blossomClump(geoR), blossoms)
     const vs = vaseSet(geoR)
-    const vaseS = B(vs.stone, stone), vaseM = B(vs.metal, metal), vaseW = B(vs.wood, wood)
+    const vaseS = B(vs.stone, stone, false), vaseM = B(vs.metal, metal), vaseW = B(vs.wood, wood, false)
+    const gb = basin(geoR, false), ob = basin(geoR, true)
+    const pondS = B(gb.stone, stone, false), pondW = B(gb.water, water, false, false), pondE = B(gb.extra, porcelain, false)
+    // Sternwarte
+    const oa = [armObs('glatt', geoR), armObs('fenster', geoR), armObs('bruch', geoR)]
+    const oArm = oa.map((a) => B(a.stone, stone)), oBrass = oa.map((a) => B(a.brass, brass, false))
+    const oGlass = oa.map((a) => (a.glass ? B(a.glass, glass, false, false) : null))
+    const op = postObs(), opS = B(op.stone, stone), opB = B(op.brass, brass)
+    const oc = pillarObs(), ocS = B(oc.stone, stone), ocB = B(oc.brass, brass), ocK = B(oc.crystal, crystal)
+    const am = armillary(), amS = B(am.stone, stone, false), amR = B(am.rings, brassSpin), amO = B(am.orb, paper, false, false)
+    const tel = telescope(), teS = B(tel.stone, stone, false), teB = B(tel.brass, brass), teL = B(tel.lens, glass, false, false)
+    const gl = globe(geoR), glS = B(gl.stone, stone, false), glB = B(gl.brass, brass, false), glK = B(gl.ball, porcelain)
+    const cd = candelabra(), cdB = B(cd.brass, brass), cdW = B(cd.wax, porcelain, false), cdF = B(cd.flame, flame, false, false)
+    const fl = floaters(geoR), flS = B(fl.stone, stone, false), flK = B(fl.crystal, floating)
+    const obS = B(ob.stone, stone, false), obW = B(ob.water, water, false, false), obE = B(ob.extra, brass, false)
+    // Gemeinsames
     const eS = B(edgeStone(geoR), edge, false), eW = B(edgeWood(), woodLow, false), curbB = B(curb(geoR), stoneLow)
     const stumps = B(stump(geoR), stone), rubbles = B(rubble(geoR), stoneLow)
+    const hole = this.patch(createMaterial('moos', { color: 0x8a7468, polygonOffset: true, polygonOffsetFactor: -1 }), { world: 0.5 })
+    const wrecks = [0, 1].map(() => {
+      const k = wreck(geoR)
+      return [B(k.earth, hole, false), B(k.slabs, stoneLow, false), B(k.stone, stoneLow), B(k.tiles, roofUv, false), B(k.beam, woodLow, false)]
+    })
 
-    const glows: THREE.Matrix4[] = [], glowSize: number[] = []
+    const glows: THREE.Matrix4[] = [], glowColor: number[] = []
     const glowOwner: number[] = []
-    const addGlow = (cell: number, x: number, z: number, size: number) => { glows.push(mat(x, 0.02, z, 0, size, 1, size)); glowSize.push(size); glowOwner.push(cell) }
+    const addGlow = (cell: number, x: number, z: number, size: number, color = 0xff8a3a) => { glows.push(mat(x, 0.02, z, 0, size, 1, size)); glowColor.push(color); glowOwner.push(cell) }
     const treeSpots: [number, number][] = []
     const tone = () => _c.setHSL(0.07 + r() * 0.05, 0.12, 0.88 + r() * 0.12).getHex()
+    // kühle Tönung für gemeinsame Teile in der Sternwarte
+    const tint = (i: number) => (this.kit[i] ? _c.setRGB(0.5 + r() * 0.06, 0.55, 0.9).getHex() : tone())
 
     const connects = (t: number) => t === WALL || t === PILLAR
     let decoCount = 0
 
     for (let cz = 0; cz < h; cz++) for (let cx = 0; cx < w; cx++) {
-      const i = cz * w + cx, t = this.cells[i]
+      const i = cz * w + cx, t = this.cells[i], obs = this.kit[i] === 1
       const x = (cx + 0.5) * CELL, z = (cz + 0.5) * CELL
       const refs = this.cellRefs[i]
       const at = (b: Batch, m: THREE.Matrix4, color?: number) => refs.push(b.add(m, color))
@@ -1542,14 +1699,15 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
       if (t !== VOID) {
         for (let d = 0; d < 4; d++) {
           if (this.cellAt(cx + DX[d], cz + DZ[d]) !== VOID) continue
-          const m = mat(x, 0, z, (-d * Math.PI) / 2)
-          eS.add(m); eW.add(m)
-          if (t === FLOOR) curbB.add(m)
+          const m = mat(x, 0, z, (-d * Math.PI) / 2), c = tint(i)
+          eS.add(m, c)
+          if (!obs) eW.add(m)
+          if (t === FLOOR) curbB.add(m, c)
           // Außenecke schließen
           const e = (d + 1) & 3
           if (this.cellAt(cx + DX[e], cz + DZ[e]) === VOID) {
             const kx = x + (DX[d] + DX[e]) * 1.0, kz = z + (DZ[d] + DZ[e]) * 1.0
-            eS.add(mat(kx - DX[d] * 0.75, -0.06, kz - DZ[d] * 0.75, (-d * Math.PI) / 2, 1, 1, 0.3))
+            eS.add(mat(kx - DX[d] * 0.75, -0.06, kz - DZ[d] * 0.75, (-d * Math.PI) / 2, 1, 1, 0.3), c)
           }
         }
       }
@@ -1558,36 +1716,74 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
         const mask = [0, 1, 2, 3].map((d) => connects(this.cellAt(cx + DX[d], cz + DZ[d])))
         const n = mask.filter(Boolean).length
         const straight = n === 2 && mask[0] === mask[2]
-        const hasPost = !straight || (mask[0] ? cx : cz) % 4 === 0
+        const hasPost = !straight || (mask[0] ? cx : cz) % (obs ? 5 : 4) === 0
         const pick = r()
-        const variant = straight && !hasPost ? (pick < 0.17 ? 1 : pick < 0.27 ? 2 : 0) : 0
+        const variant = straight && !hasPost ? (pick < (obs ? 0.34 : 0.17) ? 1 : pick < (obs ? 0.42 : 0.27) ? 2 : 0) : 0
         const col = tone()
         for (let d = 0; d < 4; d++) {
           if (!mask[d]) continue
           const list = this.armRefs[i * 4 + d]
-          const ry = (-d * Math.PI) / 2
-          const m = mat(x, 0, z, ry)
-          list.push(arms[variant].add(m, col), armW.add(m), armR.add(m, _c.setScalar(0.92 + r() * 0.08).getHex()))
-          if (variant === 1) list.push(latW.add(m), latG.add(m))
-          // Ranken nur an Armen längs der x-Achse, zur Kamera (+z)
-          if (d % 2 === 0 && variant !== 1 && r() < 0.2) list.push(vine.add(mat(x + (d === 0 ? 0 : -1), 0, z)))
+          const m = mat(x, 0, z, (-d * Math.PI) / 2)
+          if (obs) {
+            list.push(oArm[variant].add(m, col), oBrass[variant].add(m))
+            const g = oGlass[variant]
+            if (g) list.push(g.add(m))
+          } else {
+            list.push(arms[variant].add(m, col), armW.add(m), armR.add(m, _c.setScalar(0.92 + r() * 0.08).getHex()))
+            if (variant === 1) list.push(latW.add(m), latG.add(m))
+            // Ranken nur an Armen längs der x-Achse, zur Kamera (+z)
+            if (d % 2 === 0 && variant !== 1 && r() < 0.2) list.push(vine.add(mat(x + (d === 0 ? 0 : -1), 0, z)))
+          }
           refs.push(...list)
         }
         if (hasPost) {
-          at(pStone, mat(x, 0, z), col); at(pWood, mat(x, 0, z)); at(pRoof, mat(x, 0, z))
-          if (this.cellAt(cx, cz + 1) === FLOOR && mask[0] && r() < 0.5) at(flag, mat(x, 0, z))
-          else if (this.cellAt(cx, cz + 1) === FLOOR && r() < 0.35) at(vine, mat(x - 0.5, 0, z + 0.04))
+          if (obs) {
+            at(opS, mat(x, 0, z), col); at(opB, mat(x, 0, z))
+            if (this.cellAt(cx, cz + 1) === FLOOR && r() < 0.25) addGlow(i, x, z + 1.4, 3.4, 0x8a78ff)
+          } else {
+            at(pStone, mat(x, 0, z), col); at(pWood, mat(x, 0, z)); at(pRoof, mat(x, 0, z))
+            if (this.cellAt(cx, cz + 1) === FLOOR && mask[0] && r() < 0.5) at(flag, mat(x, 0, z))
+            else if (this.cellAt(cx, cz + 1) === FLOOR && r() < 0.35) at(vine, mat(x - 0.5, 0, z + 0.04))
+          }
         }
       } else if (t === PILLAR) {
         const m = mat(x, 0, z)
-        at(colS, m, tone()); at(colW, m); at(colT, m); at(colR, m); at(colL, m)
-        addGlow(i, x, z + 1.1, 4.6)
+        if (obs) {
+          at(ocS, m, tone()); at(ocB, m); at(ocK, mat(x, 0, z, r() * 6.3))
+          addGlow(i, x, z, 4.4, 0x60a0ff)
+        } else {
+          at(colS, m, tone()); at(colW, m); at(colT, m); at(colR, m); at(colL, m)
+          addGlow(i, x, z + 1.1, night ? 5.6 : 4.6)
+        }
+      } else if (t === DECO && obs) {
+        const kind = [0, 1, 3, 2, 4, 0, 5][(decoCount++ + seed) % 7]
+        const turn = r() * 6.3
+        if (kind === 0) {
+          at(amS, mat(x, 0, z), tone()); at(amR, mat(x, 0, z, turn)); at(amO, mat(x, 0, z))
+          addGlow(i, x, z, 4, 0xffb060)
+        } else if (kind === 1) {
+          const m = mat(x, 0, z, turn)
+          at(teS, m, tone()); at(teB, m); at(teL, m)
+        } else if (kind === 2) {
+          const m = mat(x, 0, z, turn)
+          at(glS, m, tone()); at(glB, m); at(glK, m)
+        } else if (kind === 3) {
+          const m = mat(x, 0, z, turn)
+          at(cdB, m); at(cdW, m); at(cdF, m)
+          addGlow(i, x, z, 5.6, 0xffa048)
+        } else if (kind === 4) {
+          at(flS, mat(x, 0, z), tone()); at(flK, mat(x, 0, z, turn))
+          addGlow(i, x, z, 4, 0x9060ff)
+        } else {
+          at(obS, mat(x, 0, z), tone()); at(obW, mat(x, 0, z)); at(obE, mat(x, 0, z))
+        }
       } else if (t === DECO) {
-        const kind = [1, 0, 2, 1, 0, 1, 2][(decoCount++ + seed) % 7]
+        const kind = [1, 0, 3, 1, 0, 1, 2][(decoCount++ + seed) % 7]
         if (kind === 0) {
           const m = mat(x, 0, z, ((r() * 4) | 0) * (Math.PI / 2))
           at(lanS, m, tone()); at(lanG, m)
-          addGlow(i, x, z, 5.4)
+          addGlow(i, x, z, night ? 7.6 : 6.8)
+          addGlow(i, x, z, 3, 0xffb050)
         } else if (kind === 1) {
           const m = mat(x, 0, z, r() * 6.3, 0.95 + r() * 0.15)
           at(plant, mat(x, 0, z, r())); at(dirt, mat(x, 0, z)); at(trunk, m)
@@ -1596,67 +1792,208 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
             at(clump, mat(p.x, p.y, p.z, r() * 6.3, 0.85 + r() * 0.5), _c.setHSL(0.94 + r() * 0.04, 0.5, 0.9 + r() * 0.1).getHex())
           }
           treeSpots.push([x, z])
-        } else {
+        } else if (kind === 2) {
           const m = mat(x, 0, z, r() * 6.3)
           at(vaseS, m, tone()); at(vaseM, m); at(vaseW, m)
           for (const tip of vs.tips) {
             const p = tip.clone().applyMatrix4(m)
             at(clump, mat(p.x, p.y, p.z, r() * 6.3, 0.45 + r() * 0.15))
           }
+        } else {
+          at(pondS, mat(x, 0, z, r() * 6.3), tone()); at(pondW, mat(x, 0, z)); at(pondE, mat(x, 0, z, r() * 6.3))
         }
       }
 
       // Stümpfe und Schutt vorbereiten (unsichtbar, bis eine Mauer fällt)
       if (t === WALL || t === PILLAR || t === DECO) {
-        this.rubbleRefs[i] = rubbles.add(mat(x, 0, z, r() * 6.3, t === DECO ? 0.6 : 1), tone(), false)
+        const turn = r() * 6.3, col = tint(i)
+        this.rubbleRefs[i] = t === DECO
+          ? [rubbles.add(mat(x, 0, z, turn, 0.6), col, false)]
+          : [rubbles.add(mat(x, 0, z, turn), col, false), ...wrecks[(r() * 2) | 0].map((b, n) => b.add(mat(x, n === 0 ? r() * 0.004 : 0, z, turn), n === 0 || n === 4 ? 0xffffff : col, false))]
         if (t === WALL) for (let d = 0; d < 4; d++) {
-          if (connects(this.cellAt(cx + DX[d], cz + DZ[d]))) this.stumpRefs[i * 4 + d] = stumps.add(mat(x, 0, z, (-d * Math.PI) / 2), tone(), false)
+          if (connects(this.cellAt(cx + DX[d], cz + DZ[d]))) this.stumpRefs[i * 4 + d] = stumps.add(mat(x, 0, z, (-d * Math.PI) / 2), tint(i), false)
         }
       }
     }
 
-    for (const b of batches) b.create(this.root)
-
+    this.buildZones(seed)
     this.buildFloor()
-    this.buildFoliage(r, treeSpots, grass)
-    this.buildGlows(glows, glowOwner)
+    this.buildFoliage(r, treeSpots, grass, shard)
+    this.buildGlows(glows, glowColor, glowOwner)
+    for (const b of batches) b.create(this.root)
     this.buildScorch()
     this.buildSky()
+    this.buildBeyond(seed, floor)
 
     const chunk = new Builder().add(rock(rng(5), 1), 0xffffff).done()
-    const shard = new Builder().add(chamferBox(2.2, 0.35, 1.3, 0.08), 0xffffff).done()
+    const tile = new Builder().add(chamferBox(2.2, 0.35, 1.3, 0.08), 0xffffff).done()
     const rubbleMat = this.surface('stein', {})
     const n = DEBRIS[this.quality]
     this.debrisStone = new Debris(chunk, rubbleMat, n)
-    this.debrisTile = new Debris(shard, this.patch(createMaterial('ziegel'), {}), Math.ceil(n * 0.4))
+    this.debrisTile = new Debris(tile, this.patch(createMaterial('ziegel'), {}), Math.ceil(n * 0.4))
     this.root.add(this.debrisStone.mesh, this.debrisTile.mesh)
     this.applyDetail()
   }
 
-  private buildFloor(): void {
+  /** Welt unter dem Turm: Landschaft, Turmschaft und Lichtbahnen neben den Kanten. */
+  private buildBeyond(seed: number, floor: number): void {
     const w = this.w, h = this.h
-    const pos: number[] = [], uv: number[] = [], nor: number[] = []
-    const k = 1 / TILE_METERS.pflaster
+    const box = { x0: 1e9, z0: 1e9, x1: -1e9, z1: -1e9 }
+    const rim: number[] = []
     for (let cz = 0; cz < h; cz++) for (let cx = 0; cx < w; cx++) {
       if (this.cells[cz * w + cx] === VOID) continue
-      const x0 = cx * CELL, x1 = x0 + CELL, z0 = cz * CELL, z1 = z0 + CELL
-      for (const [x, z] of [[x0, z0], [x0, z1], [x1, z1], [x0, z0], [x1, z1], [x1, z0]]) {
-        pos.push(x, 0, z); nor.push(0, 1, 0); uv.push(x * k, -z * k)
+      box.x0 = Math.min(box.x0, cx * CELL); box.x1 = Math.max(box.x1, (cx + 1) * CELL)
+      box.z0 = Math.min(box.z0, cz * CELL); box.z1 = Math.max(box.z1, (cz + 1) * CELL)
+      if (this.cellAt(cx - 1, cz) === VOID) rim.push(cx * CELL, (cz + 0.5) * CELL, -1, 0)
+      if (this.cellAt(cx, cz + 1) === VOID) rim.push((cx + 0.5) * CELL, (cz + 1) * CELL, 0, 1)
+    }
+    if (box.x1 < 0) return
+    this.root.add(buildLandscape(seed % 3, floor, this.theme.land, this.theme.sunDir, box))
+
+    // schräge Lichtbahnen über dem Abgrund, nie über der Spielfläche
+    const r = rng(seed + 55), n = 14
+    if (!rim.length) return
+    const m = new THREE.ShaderMaterial({
+      vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      uniforms: { uTime: this.u.uTime, uColor: { value: new THREE.Color(this.theme.shafts) } },
+    })
+    const beams = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), m, n)
+    for (let i = 0; i < n; i++) {
+      const k = ((r() * (rim.length / 4)) | 0) * 4, out = 5 + r() * 8
+      beams.setMatrixAt(i, mat(rim[k] + rim[k + 2] * out, -9 - r() * 5, rim[k + 1] + rim[k + 3] * out, 0, 3 + r() * 5, 24 + r() * 14, 1, 0, -0.6))
+    }
+    beams.computeBoundingSphere()
+    this.beams = beams
+    this.root.add(beams)
+  }
+
+  /**
+   * Bodengliederung aus dem Raster: r = Weg, g = Beet, b = Holzsteg, a = Mosaikstreifen.
+   * Dazu die Mitten der Kammern für große Mosaike.
+   */
+  private buildZones(seed: number): void {
+    const w = this.w, h = this.h, S = 4, W = w * S, H = h * S
+    const data = new Uint8Array(W * H * 4)
+    const t = (x: number, z: number) => this.cellAt(x, z)
+    const paint = (x0: number, z0: number, x1: number, z1: number, ch: number) => {
+      // Rechteck in Metern, nur auf Boden
+      for (let tz = Math.max(0, Math.round(z0 * 2)); tz < Math.min(H, Math.round(z1 * 2)); tz++)
+        for (let tx = Math.max(0, Math.round(x0 * 2)); tx < Math.min(W, Math.round(x1 * 2)); tx++)
+          if (t((tx / S) | 0, (tz / S) | 0) === FLOOR) data[(tz * W + tx) * 4 + ch] = 255
+    }
+    // freier Abstand zur nächsten Mauer / Kante
+    const dist = new Int16Array(w * h).fill(99)
+    for (let pass = 0; pass < 9; pass++) for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
+      const i = z * w + x
+      if (t(x, z) === WALL || t(x, z) === VOID) { dist[i] = 0; continue }
+      let m = dist[i]
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) m = Math.min(m, (dist[(z + dz) * w + x + dx] ?? 0) + 1)
+      dist[i] = m
+    }
+    // Kammermitten
+    const med: { x: number; z: number; r: number }[] = []
+    const order = Array.from({ length: w * h }, (_, i) => i).filter((i) => dist[i] >= 2)
+      .sort((a, b) => dist[b] - dist[a] || Math.abs((a % w) - w / 2) + Math.abs(((a / w) | 0) - h / 2) - Math.abs((b % w) - w / 2) - Math.abs(((b / w) | 0) - h / 2))
+    for (const i of order) {
+      if (med.length >= 6) break
+      const x = ((i % w) + 0.5) * CELL, z = (((i / w) | 0) + 0.5) * CELL
+      if (med.some((m) => Math.hypot(m.x - x, m.z - z) < 20)) continue
+      med.push({ x, z, r: Math.min(4.4, dist[i] * CELL - 0.8) })
+    }
+    this.u.uMed.value.forEach((v, i) => v.set(med[i]?.x ?? 0, med[i]?.z ?? 0, med[i]?.r ?? 0))
+    // Mosaikstreifen in Durchgängen
+    const doors: { x: number; z: number }[] = []
+    for (let z = 1; z < h - 1; z++) for (let x = 1; x < w - 1; x++) for (const [ax, az] of [[1, 0], [0, 1]]) {
+      // Lücke in einer Mauerzeile: links Mauer, dann 2..3 Boden, dann Mauer
+      if (t(x - ax, z - az) !== WALL || t(x, z) !== FLOOR) continue
+      let n = 0
+      while (n < 5 && t(x + ax * n, z + az * n) === FLOOR) n++
+      if (n < 2 || n > 4 || t(x + ax * n, z + az * n) !== WALL) continue
+      const cx = (x + (ax ? n / 2 : 0.5)) * CELL, cz = (z + (az ? n / 2 : 0.5)) * CELL
+      const half = Math.min(n * CELL, 6) / 2 - 1.1
+      if (ax) paint(cx - half, cz - 3, cx + half, cz + 3, 3)
+      else paint(cx - 3, cz - half, cx + 3, cz + half, 3)
+      doors.push({ x: cx, z: cz })
+    }
+    // Wege: Kammern und Durchgänge verbinden
+    const nodes = [...med, ...doors]
+    const linked = nodes.slice(0, 1), rest = nodes.slice(1)
+    while (rest.length) {
+      let bi = 0, bj = 0, bd = 1e9
+      for (let i = 0; i < linked.length; i++) for (let j = 0; j < rest.length; j++) {
+        const d = Math.abs(linked[i].x - rest[j].x) + Math.abs(linked[i].z - rest[j].z)
+        if (d < bd) { bd = d; bi = i; bj = j }
+      }
+      const a = linked[bi], b = rest.splice(bj, 1)[0]
+      linked.push(b)
+      paint(Math.min(a.x, b.x) - 1.2, a.z - 1.2, Math.max(a.x, b.x) + 1.2, a.z + 1.2, 0)
+      paint(b.x - 1.2, Math.min(a.z, b.z) - 1.2, b.x + 1.2, Math.max(a.z, b.z) + 1.2, 0)
+    }
+    // Stege an offenen Kanten, Beete am Mauerfuß
+    const r = rng(seed + 400), lat = Array.from({ length: 256 }, () => r())
+    const noise = (x: number, z: number) => {
+      const x0 = Math.floor(x), z0 = Math.floor(z), tx = x - x0, tz = z - z0
+      const at = (i: number, j: number) => lat[((j & 15) << 4) | (i & 15)]
+      return (at(x0, z0) * (1 - tx) + at(x0 + 1, z0) * tx) * (1 - tz) + (at(x0, z0 + 1) * (1 - tx) + at(x0 + 1, z0 + 1) * tx) * tz
+    }
+    for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
+      if (t(x, z) !== FLOOR) continue
+      if (DX.some((dx, d) => t(x + dx, z + DZ[d]) === VOID)) { paint(x * CELL, z * CELL, (x + 1) * CELL, (z + 1) * CELL, 2); continue }
+      for (let tz = z * S; tz < (z + 1) * S; tz++) for (let tx = x * S; tx < (x + 1) * S; tx++) {
+        const px = (tx + 0.5) / 2, pz = (tz + 0.5) / 2
+        const o = (tz * W + tx) * 4
+        if (data[o] || data[o + 3]) continue
+        let near = 9
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+          if (t(x + dx, z + dz) !== WALL) continue
+          near = Math.min(near, Math.hypot(Math.max(0, Math.abs(px - (x + dx + 0.5) * CELL) - 1), Math.max(0, Math.abs(pz - (z + dz + 0.5) * CELL) - 1)))
+        }
+        if (near < 0.6 + noise(px / 3, pz / 3) * 1.8 && noise(px / 6.5 + 7, pz / 6.5) > 0.42) data[o + 1] = 255
       }
     }
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+    this.zones = new THREE.DataTexture(data, W, H)
+    this.zones.magFilter = this.zones.minFilter = THREE.LinearFilter
+    this.zones.needsUpdate = true
+    this.u.uZones.value = this.zones
+  }
+
+  private zoneAt(x: number, z: number, ch: number): boolean {
+    const d = this.zones?.image.data as Uint8Array | undefined
+    return !!d && d[(Math.floor(z * 2) * this.w * 4 + Math.floor(x * 2)) * 4 + ch] > 0
+  }
+
+  private buildFloor(): void {
+    const w = this.w, h = this.h
     const S = 8
     this.floorAo = new THREE.DataTexture(new Uint8Array(w * S * h * S * 4), w * S, h * S)
     this.floorAo.magFilter = this.floorAo.minFilter = THREE.LinearFilter
     this.u.uFloorAo.value = this.floorAo
     this.paintAo(0, 0, w - 1, h - 1)
-    const m = this.patch(createMaterial('pflaster', { vertexColors: false, color: 0xd8d4c6, normalScale: new THREE.Vector2(0.75, 0.75) }), { floor: true })
-    const floor = new THREE.Mesh(g, m)
-    floor.receiveShadow = true
-    this.root.add(floor)
+    const t = this.theme
+    for (let kit = 0; kit < 2; kit++) {
+      const kind: MaterialKind = kit ? 'marmor' : 'pflaster'
+      const pos: number[] = [], uv: number[] = [], nor: number[] = []
+      const k = 1 / TILE_METERS[kind]
+      for (let cz = 0; cz < h; cz++) for (let cx = 0; cx < w; cx++) {
+        if (this.cells[cz * w + cx] === VOID || this.kit[cz * w + cx] !== kit) continue
+        const x0 = cx * CELL, x1 = x0 + CELL, z0 = cz * CELL, z1 = z0 + CELL
+        for (const [x, z] of [[x0, z0], [x0, z1], [x1, z1], [x0, z0], [x1, z1], [x1, z0]]) {
+          pos.push(x, 0, z); nor.push(0, 1, 0); uv.push(x * k, -z * k)
+        }
+      }
+      if (!pos.length) continue
+      const g = new THREE.BufferGeometry()
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+      const m = this.patch(createMaterial(kind, {
+        vertexColors: false, color: t.floor, roughness: kit ? t.floorRough : 1,
+        normalScale: new THREE.Vector2(0.75, 0.75),
+      }), { floor: true })
+      const floor = new THREE.Mesh(g, m)
+      floor.receiveShadow = true
+      this.root.add(floor)
+    }
   }
 
   /** Kontaktschatten für die Zellen im Rechteck neu berechnen */
@@ -1693,7 +2030,7 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
     this.floorAo.needsUpdate = true
   }
 
-  private buildFoliage(r: () => number, trees: [number, number][], grass: THREE.Material): void {
+  private buildFoliage(r: () => number, trees: [number, number][], grass: THREE.Material, shard: THREE.Material): void {
     const w = this.w, h = this.h
     const floor: number[] = [], edges: [number, number, number, number][] = []
     for (let cz = 0; cz < h; cz++) for (let cx = 0; cx < w; cx++) {
@@ -1702,20 +2039,40 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
       for (let d = 0; d < 4; d++) if (this.cellAt(cx + DX[d], cz + DZ[d]) !== FLOOR) edges.push([cx, cz, d, this.cellAt(cx + DX[d], cz + DZ[d])])
     }
     if (!floor.length) return
-    const tufts: THREE.Matrix4[] = []
+    const tufts: THREE.Matrix4[] = [], crystals: THREE.Matrix4[] = [], flowers: THREE.Matrix4[] = []
+    /** Büschel am Mauerfuß gehören zur Mauerzelle und verschwinden mit ihr */
+    const owner = new Map<THREE.Matrix4, number>()
+    const night = this.themeId === 'nacht'
+    const kitAt = (x: number, z: number) => this.kit[Math.floor(z / CELL) * w + Math.floor(x / CELL)]
     for (const [cx, cz, d, t] of edges) {
       if (r() > 0.75) continue
       // Büschel am Fuß der Mauer bzw. an der Kante, in kleinen Gruppen
       const off = t === VOID ? 0.86 : t === WALL ? 1.0 : 0.95
       const base = (r() - 0.5) * 1.6, count = 2 + ((r() * 5) | 0)
+      const obs = this.kit[cz * w + cx] === 1
       for (let k = 0; k < count; k++) {
         const along = base + (r() - 0.5) * 0.8, out = off - r() * 0.22
-        tufts.push(mat((cx + 0.5) * CELL + DX[d] * out - DZ[d] * along, 0, (cz + 0.5) * CELL + DZ[d] * out + DX[d] * along, r() * 6.3, 0.7 + r() * 0.7))
+        const m = mat((cx + 0.5) * CELL + DX[d] * out - DZ[d] * along, 0, (cz + 0.5) * CELL + DZ[d] * out + DX[d] * along, r() * 6.3, 0.7 + r() * 0.7)
+        if (t === WALL || t === PILLAR || t === DECO) owner.set(m, (cz + DZ[d]) * w + cx + DX[d])
+        if (night && k === 0 && r() < 0.45) flowers.push(m)
+        else if (!obs) tufts.push(m)
+        else if (k === 0 && r() < 0.5) crystals.push(m)
       }
     }
-    for (let i = 0; i < floor.length * 0.22; i++) {
-      const c = floor[(r() * floor.length) | 0], x = ((c % w) + r()) * CELL, z = (Math.floor(c / w) + r()) * CELL
-      for (let k = 0; k < 3; k++) tufts.push(mat(x + (r() - 0.5) * 0.5, 0, z + (r() - 0.5) * 0.12, r() * 6.3, 0.35 + r() * 0.35))
+    // Beete dicht bepflanzen
+    for (const c of floor) {
+      const x0 = (c % w) * CELL, z0 = Math.floor(c / w) * CELL, obs = this.kit[c] === 1
+      for (let k = 0; k < 14; k++) {
+        const x = x0 + r() * CELL, z = z0 + r() * CELL
+        if (!this.zoneAt(x, z, 1)) continue
+        const m = mat(x, 0, z, r() * 6.3, 0.55 + r() * 0.6)
+        const p = r()
+        if (p < (night ? 0.22 : 0.14)) flowers.push(m)
+        else if (!obs) tufts.push(m)
+        else if (p < 0.4) crystals.push(m)
+        else continue
+        for (let d = 0; d < 4; d++) if (this.cellAt((c % w) + DX[d], Math.floor(c / w) + DZ[d]) === WALL) owner.set(m, (Math.floor(c / w) + DZ[d]) * w + (c % w) + DX[d])
+      }
     }
     const petal = faces([[[0, 0, -0.075], [0.055, 0.012, 0], [0.022, 0, 0.065], [-0.022, 0, 0.065], [-0.055, 0.012, 0]]], false)
     const pg = new Builder().add(petal, 0xffffff).done()
@@ -1723,9 +2080,9 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
     for (let i = 0; i < pn.count; i++) pn.setXYZ(i, 0, 1, 0)
     const petals: THREE.Matrix4[] = []
     const onFloor = (x: number, z: number) => this.cellAt(Math.floor(x / CELL), Math.floor(z / CELL)) === FLOOR
-    const drop = (x: number, z: number) => { if (onFloor(x, z)) petals.push(mat(x, 0.012 + r() * 0.012, z, r() * 6.3, 0.7 + r() * 0.6)) }
-    for (const [tx, tz] of trees) for (let i = 0; i < 170; i++) {
-      const a = r() * 6.3, d = 0.7 + r() * r() * 3.6
+    const drop = (x: number, z: number) => { if (onFloor(x, z) && kitAt(x, z) === 0) petals.push(mat(x, 0.012 + r() * 0.012, z, r() * 6.3, 0.7 + r() * 0.6)) }
+    for (const [tx, tz] of trees) for (let i = 0; i < 420; i++) {
+      const a = r() * 6.3, d = 0.6 + r() * r() * 3.4
       drop(tx + Math.cos(a) * d + d * 0.3, tz + Math.sin(a) * d)
     }
     // Verwehungen
@@ -1737,15 +2094,22 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
     const scatter = (list: THREE.Matrix4[], geo: THREE.BufferGeometry, material: THREE.Material, color: () => number) => {
       if (!list.length) { geo.dispose(); return }
       for (let i = list.length - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [list[i], list[j]] = [list[j], list[i]] }
-      const m = new THREE.InstancedMesh(geo, material, list.length)
-      list.forEach((mx, i) => { m.setMatrixAt(i, mx); m.setColorAt(i, _c.set(color())) })
-      m.receiveShadow = true; m.frustumCulled = false
-      this.detailMeshes.push({ mesh: m, full: list.length })
-      this.root.add(m)
+      const b = new Batch(geo, material, false, true)
+      for (const m of list) {
+        const ref = b.add(m, color()), o = owner.get(m)
+        if (o !== undefined) this.cellRefs[o]?.push(ref)
+      }
+      b.thin = true
+      this.batches.push(b)
     }
-    scatter(tufts, grassTuft(r), grass, () => _c.setHSL(0.12 + r() * 0.12, 0.2, 0.75 + r() * 0.25).getHex())
+    scatter(tufts, grassTuft(r), grass, () => night ? _c.setHSL(0.45 + r() * 0.1, 0.25, 0.6 + r() * 0.2).getHex() : _c.setHSL(0.12 + r() * 0.12, 0.2, 0.75 + r() * 0.25).getHex())
     scatter(petals, pg, this.plain({ sway: false, glow: 0.12 }, { side: THREE.DoubleSide }), () => [0xf7a8c2, 0xffc8d8, 0xe88aac, 0xffdde6][(r() * 4) | 0])
+    scatter(crystals, shards(r), shard, () => _c.setScalar(0.85 + r() * 0.15).getHex())
+    const blooms = night ? [0x60d8ff, 0xb080ff, 0x70ffc0, 0xff90d0] : this.themeId === 'sternwarte' ? [0x90b8ff, 0xc8a0ff] : [0xffd060, 0xff8aa8, 0xfff0e0, 0xe86860]
+    scatter(flowers, glowFlower(), this.plain({ sway: true, glow: night ? 1.5 : 0.25 }, { side: THREE.DoubleSide }), () => blooms[(r() * blooms.length) | 0])
 
+    // Blätter bzw. Lichtfunken in der Luft
+    const kind = this.themeId === 'abendgarten' ? 0 : this.themeId === 'sternwarte' ? 1 : 2
     const air = new THREE.InstancedBufferGeometry()
     const base = faces([[[0, 0, -0.075], [0.048, 0.01, 0], [0, 0, 0.06], [-0.048, 0.01, 0]]], false)
     air.setAttribute('position', base.getAttribute('position'))
@@ -1765,16 +2129,15 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
     this.root.add(this.petalsAir)
   }
 
-  /** warme Lichtpfützen unter Laternen (billiger Ersatz für echte Lichter) */
-  private buildGlows(glows: THREE.Matrix4[], owner: number[]): void {
+  /** Lichtpfützen unter Laternen und Kristallen (billiger Ersatz für echte Lichter) */
+  private buildGlows(glows: THREE.Matrix4[], color: number[], owner: number[]): void {
     if (!glows.length) return
     const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
-    const m = new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xff8a3a, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })
+    const m = new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, opacity: this.themeId === 'nacht' ? 0.55 : 0.5, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })
     m.userData.ownsMap = true
     const batch = new Batch(g, m, false, false)
-    glows.forEach((mx, i) => this.cellRefs[owner[i]].push(batch.add(mx)))
-    batch.create(this.root)
-    batch.mesh.renderOrder = 1
+    glows.forEach((mx, i) => this.cellRefs[owner[i]].push(batch.add(mx, color[i])))
+    this.batches.push(batch)
   }
 
   private buildScorch(): void {
@@ -1798,38 +2161,49 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
       vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false,
       uniforms: {
         uTop: { value: new THREE.Color(t.skyTop) }, uHorizon: { value: new THREE.Color(t.skyHorizon) }, uLow: { value: new THREE.Color(t.skyLow) },
-        uSun: { value: new THREE.Color(t.sun) }, uSunDir: { value: new THREE.Vector3(...t.sunDir) },
+        uSun: { value: new THREE.Color(t.sun) }, uSunDir: { value: new THREE.Vector3(...t.sunDir) }, uStars: { value: t.stars },
       },
     }))
     this.sky.renderOrder = -10
     this.sky.frustumCulled = false
     this.root.add(this.sky)
-    const layer = (y: number, solid: boolean, scale: number) => {
+    const layer = (y: number, opacity: number, scale: number, wisp: boolean) => {
       const m = new THREE.ShaderMaterial({
-        vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG, transparent: !solid, depthWrite: solid,
+        vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG, transparent: true, depthWrite: false,
         uniforms: {
-          uTime: this.u.uTime, uSolid: { value: solid ? 1 : 0 }, uScale: { value: scale }, uCenter: { value: new THREE.Vector2() },
+          uTime: this.u.uTime, uSolid: { value: opacity }, uScale: { value: scale }, uCenter: { value: new THREE.Vector2() },
           uLit: { value: new THREE.Color(t.cloudLit) }, uShade: { value: new THREE.Color(t.cloudShade) },
-          uBase: { value: new THREE.Color(t.abyss) }, uFar: { value: new THREE.Color(t.skyLow) },
+          uFar: { value: new THREE.Color(t.land.haze) },
         },
       })
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(300, 300).rotateX(-Math.PI / 2), m)
       mesh.position.y = y
-      mesh.userData.wisp = !solid
+      mesh.userData.wisp = wisp
       mesh.frustumCulled = false
       this.clouds.push(m); this.cloudMeshes.push(mesh)
       this.root.add(mesh)
     }
-    layer(-30, true, 0.035)
-    layer(-13, false, 0.06)
+    layer(-28, 0.75, 0.032, false)
+    layer(-13, 0.4, 0.06, true)
   }
 
   update(dt: number, time: number, focusX: number, focusZ: number, camera: THREE.Camera): void {
     this.u.uTime.value = time
     for (const p of this.push8) p.w = p.w < 0.004 ? 0 : p.w * Math.exp(-dt * 3.5)
 
-    // Fokus im Bild (für das Ausblenden der Mauern davor)
     camera.updateMatrixWorld()
+    const [sx, sy, sz] = this.theme.sunDir
+    this.u.uSunView.value.set(sx, sy, sz).transformDirection(camera.matrixWorldInverse)
+    // nur neu auslesen, wenn sich die Kamera spürbar bewegt oder etwas zerbrochen ist
+    camera.getWorldDirection(_v)
+    if (this.cullDirty || this.cullPos.distanceToSquared(camera.position) > 2.25 || this.cullDir.dot(_v) < 0.999) {
+      this.cullPos.copy(camera.position); this.cullDir.copy(_v); this.cullDirty = false
+      _frustum.setFromProjectionMatrix(_m.multiplyMatrices((camera as THREE.PerspectiveCamera).projectionMatrix, camera.matrixWorldInverse))
+      for (const b of this.batches) b.cull(_frustum, 3)
+    } else {
+      for (const b of this.batches) if (b.dirty) b.cull(_frustum.setFromProjectionMatrix(_m.multiplyMatrices((camera as THREE.PerspectiveCamera).projectionMatrix, camera.matrixWorldInverse)), 3)
+    }
+    // Fokus im Bild (für das Kappen der Mauern davor)
     _v.set(focusX, 1.2, focusZ).applyMatrix4(camera.matrixWorldInverse)
     const depth = -_v.z
     _v.applyMatrix4((camera as THREE.PerspectiveCamera).projectionMatrix)
@@ -1842,7 +2216,6 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
     this.u.uFocusW.value.set(focusX, focusZ, vx / vl, vz / vl)
 
     // Schattenausschnitt folgt dem Fokus, auf ganze Texel gerastet
-    const [sx, sy, sz] = this.theme.sunDir
     _v.set(sx, sy, sz).normalize()
     _m.lookAt(_v, _s.set(0, 0, 0), THREE.Object3D.DEFAULT_UP)
     const texel = (SHADOW_HALF * 2) / this.sun.shadow.mapSize.x
@@ -1888,8 +2261,7 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
       const s = this.stumpRefs[j * 4 + back]
       if (s) { s.batch.show(s.index, true); this.cellRefs[j].push(s) }
     }
-    const rub = this.rubbleRefs[i]
-    if (rub) rub.batch.show(rub.index, true)
+    for (const ref of this.rubbleRefs[i] ?? []) ref.batch.show(ref.index, true)
 
     const d = this.dirty
     d[0] = Math.min(d[0], cx - 1); d[1] = Math.min(d[1], cz - 1); d[2] = Math.max(d[2], cx + 1); d[3] = Math.max(d[3], cz + 1)
@@ -1900,7 +2272,8 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
     const r = this.rand
     const x = (cx + 0.5) * CELL, z = (cz + 0.5) * CELL
     const hot = element === 'feuer' ? 0xd89078 : element === 'frost' ? 0xc8e4ff : element === 'raum' ? 0xbaa0e0 : 0xffffff
-    const stoneCols = [STONE, STONE_DARK, STONE_LIGHT, hot]
+    const obs = this.kit[i] === 1
+    const stoneCols = obs ? [NAVY, NAVY_DARK, BRASS, hot] : [STONE, STONE_DARK, STONE_LIGHT, hot]
     const n = t === DECO ? 6 : 10
     for (let k = 0; k < n; k++) {
       const sp = 3 + r() * 7
@@ -1909,9 +2282,13 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
         dx * sp + (r() - 0.5) * 4, 2 + r() * 6, dz * sp + (r() - 0.5) * 4,
         0.1 + r() * r() * 0.28, 14 + r() * 10, stoneCols[(r() * 4) | 0])
     }
-    if (t !== DECO) for (let k = 0; k < 4; k++) {
+    if (t !== DECO) for (let k = 0; k < 3; k++) {
+      const sp = 3 + r() * 6
+      this.debrisStone?.spawn(x + (r() - 0.5), 0.6 + r() * 1.4, z + (r() - 0.5), dx * sp + (r() - 0.5) * 5, 2 + r() * 4, dz * sp + (r() - 0.5) * 5, 0.42 + r() * 0.24, 30 + r() * 20, stoneCols[(r() * 3) | 0])
+    }
+    if (t !== DECO) for (let k = 0; k < 5; k++) {
       const sp = 2 + r() * 6
-      this.debrisTile?.spawn(x + (r() - 0.5) * 1.4, 2.4, z + (r() - 0.5) * 1.4, dx * sp + (r() - 0.5) * 5, 3 + r() * 5, dz * sp + (r() - 0.5) * 5, 0.12 + r() * 0.08, 12 + r() * 8, TILE)
+      this.debrisTile?.spawn(x + (r() - 0.5) * 1.4, 2.4, z + (r() - 0.5) * 1.4, dx * sp + (r() - 0.5) * 5, 3 + r() * 5, dz * sp + (r() - 0.5) * 5, k < 2 ? 0.34 + r() * 0.14 : 0.14 + r() * 0.1, 20 + r() * 14, obs ? BRASS_DARK : TILE)
     }
   }
 
@@ -1952,8 +2329,12 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
     for (const d of seen) d.dispose()
     this.floorAo?.dispose()
     this.floorAo = null
+    this.zones?.dispose()
+    this.zones = null
     this.root.clear()
-    this.clouds = []; this.cloudMeshes = []; this.detailMeshes = []
+    this.clouds = []; this.cloudMeshes = []
+    for (const b of this.batches) if (!b.mesh) b.geo.dispose()
+    this.batches = []; this.beams = null; this.cullDirty = true
     this.sky = null; this.petalsAir = null; this.scorchMesh = null
     this.debrisStone = this.debrisTile = null
     for (const p of this.push8) p.w = 0

@@ -9,6 +9,11 @@ export type Project = (x: number, y: number, z: number, out: { x: number; y: num
 
 const POOL = 160
 const SUMME_ZEIT = 0.25
+const KLEIN_MAX = 15, KRIT_MAX = 7
+/** Treffer im selben Moment so nah beieinander werden eine Summe (Meter) */
+const BUENDEL_ZEIT = 0.18, BUENDEL_R = 1.8
+/** Freiraum um den Helden (Meter) */
+const FREI_R = 1.5
 const FONT = '"Segoe UI", "Arial Black", "Trebuchet MS", system-ui, sans-serif'
 const KONTUR = '#160a1e'
 
@@ -102,12 +107,22 @@ export class Overlay {
   private readonly kette = { t: 99, n: 0, neu: false, zahl: leinwand(), wort: leinwand() }
   private readonly scharf = { t: 99, neu: false, bild: leinwand() }
   private weh = 0
+  private held: { x: number; z: number } | null = null
+  private readonly h0 = { x: 0, y: 0, visible: false }
+  private readonly h1 = { x: 0, y: 0, visible: false }
+  private breite = 0
+  private hoehe = 0
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!
     for (let i = 0; i < POOL; i++) {
       this.zahlen.push({ an: false, id: 0, x: 0, y: 0, z: 0, wert: 0, crit: false, element: 'klinge', alter: 0, seitAdd: 0, dx: 0, neu: false, bild: leinwand() })
     }
+  }
+
+  /** Heldenposition je Bild, damit Zahlen ihn nicht verdecken (ohne Aufruf: Bildmitte). */
+  setHero(x: number, z: number): void {
+    if (this.held) { this.held.x = x; this.held.z = z } else this.held = { x, z }
   }
 
   setOptions(o: { numbers: boolean }): void {
@@ -121,6 +136,7 @@ export class Overlay {
     this.kombo.t = this.kette.t = this.scharf.t = 99
     this.kette.n = 0
     this.weh = 0
+    this.held = null
     this.ctx.setTransform(1, 0, 0, 1, 0, 0)
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
   }
@@ -130,26 +146,42 @@ export class Overlay {
       case 'hit': {
         if (!this.numbers || ev.dmg <= 0) return
         const i = this.proZiel.get(ev.id)
-        let z = i === undefined ? undefined : this.zahlen[i]
-        if (z && z.an && z.id === ev.id && z.seitAdd < SUMME_ZEIT) {
+        let k = i !== undefined && this.zahlen[i].an && this.zahlen[i].id === ev.id && this.zahlen[i].seitAdd < SUMME_ZEIT ? i : this.nah(ev.x, ev.z, BUENDEL_R)
+        if (k >= 0) {
+          const z = this.zahlen[k]
           z.wert += ev.dmg
           z.crit ||= ev.crit
-          z.alter = Math.min(z.alter, 0.06)   // erneut aufpoppen
-        } else {
-          const k = this.frei()
-          z = this.zahlen[k]
-          if (z.an && this.proZiel.get(z.id) === k) this.proZiel.delete(z.id)
-          this.proZiel.set(ev.id, k)
-          z.an = true
-          z.id = ev.id
-          z.wert = ev.dmg
-          z.crit = ev.crit
-          z.alter = 0
-          z.dx = (Math.random() - 0.5) * 34
+          z.alter = Math.min(z.alter, 0.14)   // ohne neues Aufpoppen wachsen
+          z.seitAdd = 0
+          z.neu = true
+          break
         }
+        // Obergrenze: die kleinste weicht nur einer größeren oder einem Krit
+        let n = 0, klein = -1
+        for (let j = 0; j < POOL; j++) {
+          const z = this.zahlen[j]
+          if (!z.an || z.crit !== ev.crit) continue
+          n++
+          if (klein < 0 || z.wert < this.zahlen[klein].wert) klein = j
+        }
+        if (n >= (ev.crit ? KRIT_MAX : KLEIN_MAX)) {
+          const z = this.zahlen[klein]
+          if (ev.dmg <= z.wert * 1.3) break
+          if (this.proZiel.get(z.id) === klein) this.proZiel.delete(z.id)
+          k = klein
+        } else k = this.frei()
+        const z = this.zahlen[k]
+        if (z.an && this.proZiel.get(z.id) === k) this.proZiel.delete(z.id)
+        this.proZiel.set(ev.id, k)
+        z.an = true
+        z.id = ev.id
+        z.wert = ev.dmg
+        z.crit = ev.crit
+        z.alter = 0
+        z.seitAdd = 0
+        z.dx = (Math.random() - 0.5) * 34
         z.x = ev.x; z.y = ev.y + 1.7; z.z = ev.z
         z.element = ev.element
-        z.seitAdd = 0
         z.neu = true
         break
       }
@@ -176,6 +208,15 @@ export class Overlay {
     }
   }
 
+  /** frische Zahl in der Nähe, -1 = keine */
+  private nah(x: number, z: number, r: number): number {
+    for (let i = 0; i < POOL; i++) {
+      const q = this.zahlen[i]
+      if (q.an && q.alter < BUENDEL_ZEIT && (q.x - x) ** 2 + (q.z - z) ** 2 < r * r) return i
+    }
+    return -1
+  }
+
   private frei(): number {
     for (let i = 0; i < POOL; i++) {
       const k = (this.zeiger + i) % POOL
@@ -191,6 +232,7 @@ export class Overlay {
     const W = Math.round(w * dpr), H = Math.round(h * dpr)
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H }
     this.dpr = dpr
+    this.breite = w; this.hoehe = h
     this.skala = Math.max(0.7, Math.min(1.8, h / 760))
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.clearRect(0, 0, W, H)
@@ -227,6 +269,16 @@ export class Overlay {
 
   private drawZahlen(dt: number, project: Project): void {
     const g = this.ctx, p = this.p
+    // Freikreis um den Helden in Bildpunkten
+    const held = this.held, h0 = this.h0, h1 = this.h1
+    let hx = this.breite / 2, hy = this.hoehe / 2, hr = this.hoehe * 0.07
+    if (held) {
+      project(held.x, 1.1, held.z, h0)
+      project(held.x + FREI_R, 1.1, held.z, h1)
+      if (h0.visible) { hx = h0.x; hy = h0.y; hr = Math.abs(h1.x - h0.x) }
+    }
+    const s = this.skala, ketteAn = this.kette.t <= 2.5 && this.kette.n >= 2
+    const ketteL = this.breite - 190 * s, ketteY = this.hoehe * 0.34 + 20 * s
     // normale zuerst, Krits darüber
     for (let pass = 0; pass < 2; pass++) {
       for (let i = 0; i < POOL; i++) {
@@ -250,7 +302,17 @@ export class Overlay {
         const sc = pop * (u > 0.7 ? 1 - (u - 0.7) * 0.9 : 1)
         const steig = (1 - (1 - u) * (1 - u)) * 34 * this.skala
         g.globalAlpha = u > 0.72 ? (1 - u) / 0.28 : 1
-        this.blit(z.bild, p.x + z.dx * u, p.y - steig, sc, z.crit ? (z.dx > 0 ? 0.13 : -0.13) : 0)
+        let x = p.x + z.dx * u, y = p.y - steig
+        // aus dem Heldenkreis nach außen schieben (Zahlenbreite mitgerechnet)
+        const rx = hr + z.bild.w * 0.3, ry = hr * 0.85 + z.bild.h * 0.25
+        const ex = (x - hx) / rx, ey = (y - hy) / ry, e = Math.hypot(ex, ey)
+        if (e < 1) {
+          if (e < 0.05) y = hy - ry
+          else { x = hx + (ex / e) * rx; y = hy + (ey / e) * ry }
+        }
+        // nicht in den Kettenzähler rechts
+        if (ketteAn && x + z.bild.w / 2 > ketteL && Math.abs(y - ketteY) < 80 * s) x = ketteL - z.bild.w / 2
+        this.blit(z.bild, x, y, sc, z.crit ? (z.dx > 0 ? 0.13 : -0.13) : 0)
       }
     }
     g.globalAlpha = 1

@@ -273,6 +273,7 @@ void main() {
   if (a < 0.004) discard;
   float hell = max(vCol.r, max(vCol.g, vCol.b));
   vec3 col = mix(vCol.rgb * t.r, vec3(max(hell, 1.0) * 1.25), t.g * 0.75 * step(0.5, hell));
+  col *= min(1.0, 2.2 / max(max(col.r, col.g), max(col.b, 0.001)));
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

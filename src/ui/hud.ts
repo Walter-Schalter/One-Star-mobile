@@ -175,7 +175,7 @@ export class Hud {
   update(v: HudView): void {
     // Leben
     num(this.hpNum, Math.ceil(v.hp))
-    num(this.hpMax, v.maxHp)
+    num(this.hpMax, Math.ceil(v.maxHp))
     const sh = Math.ceil(v.shield)
     const em = this.shieldNum as Cached
     if (em._w !== sh) { em._w = sh; em.textContent = sh > 0 ? ` +${zahl(sh)}` : '' }

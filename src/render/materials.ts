@@ -230,14 +230,14 @@ function marble(): TextureSet {
     const x = u * 4, y = v * 4, cx = x | 0, cy = y | 0, fx = x - cx, fy = y - cy
     const edge = Math.min(fx, 1 - fx, fy, 1 - fy)
     const big = s(f.big, u, v), mid = s(f.mid, u * 2, v * 2), fine = s(f.fine, u * 2, v * 2)
-    const tone = (((cx * 5 + cy * 11) % 7) / 7 - 0.5) * 0.09 + ((cx + cy) & 1) * 0.07
+    const tone = (((cx * 5 + cy * 11) % 7) / 7 - 0.5) * 0.14 + ((cx + cy) & 1) * 0.05
     const g = 0.66 + tone + (big - 0.5) * 0.22 + (mid - 0.5) * 0.1 + (fine - 0.5) * 0.07
     o.r = g * 0.98; o.g = g * 0.98; o.b = g * 1.03
     const vein = (1 - smooth(0.004, 0.03, Math.abs(s(f.warp, u + (mid - 0.5) * 0.18 + cx * 0.21, v + cy * 0.37) - 0.5))) * smooth(0.45, 0.62, s(f.big, u + 0.3, v + 0.8))
-    tint(o, 0.9, 0.88, 1, vein * 0.35)
+    tint(o, 0.92, 0.9, 1, vein * 0.55)
     const joint = 1 - smooth(0.006, 0.014, edge)
-    tint(o, 0.28, 0.25, 0.36, joint * 0.9)
-    o.h = smooth(0.004, 0.03, edge) * 2 + (mid - 0.5) * 0.25
+    tint(o, 0.36, 0.33, 0.46, joint * 0.65)
+    o.h = smooth(0.004, 0.03, edge) * 1.3 + (mid - 0.5) * 0.25
     o.rough = mix(0.55 + (mid - 0.5) * 0.3 + (fine - 0.5) * 0.15, 0.95, joint)
   })
 }

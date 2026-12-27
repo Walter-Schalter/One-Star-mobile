@@ -37,6 +37,16 @@ describe('Spielstand', () => {
     expect(s.write(newSave())).toBe(true)
     expect([...st.m.values()]).toContain('{kaputt')
   })
+  it('zwei offene Fenster: das ältere überschreibt den neueren Stand nie', () => {
+    const st = new Mem(), a = new SaveStore(st), b = new SaveStore(st)
+    a.load(); b.load()
+    const neu = sample(); neu.level = 9
+    expect(b.write(neu)).toBe(true)
+    expect(a.write(sample())).toBe(false)
+    expect(a.foreign).toBe(true)
+    const r = parse(st.getItem(KEY)!)
+    expect(r.ok && r.save.level).toBe(9)
+  })
   it('manipulierte Daten fallen über die Prüfsumme auf', () => {
     expect(parse(serialize(sample()).replace('\\"level\\":7', '\\"level\\":9')).ok).toBe(false)
   })

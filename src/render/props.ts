@@ -171,7 +171,40 @@ void main() {
   gl_FragColor = vec4(vec3(1.0, 0.72, 0.35) * a * uOpen * 0.5, 1.0);
 }`
 
-interface SealView { root: THREE.Group; crystal: THREE.Group; rings: THREE.Object3D[]; cracks: THREE.Object3D[]; toon: ToonSet; gone: number }
+const DOME_VERT = /* glsl */ `
+varying vec3 vN, vV, vP;
+void main() {
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vN = normalize(normalMatrix * normal); vV = -mv.xyz; vP = position;
+  gl_Position = projectionMatrix * mv;
+}`
+// Schutzkuppel: nur Rand und Muster deckend, die Mitte bleibt klar
+const DOME_FRAG = /* glsl */ `
+uniform float uTime, uGuard, uBurst, uHit;
+varying vec3 vN, vV, vP;
+vec3 hash3(vec3 p) { return fract(sin(vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)))) * 43758.5453); }
+void main() {
+  float fr = 1.0 - abs(dot(normalize(vN), normalize(vV)));
+  // Bruchlinien: Zellkanten, je schwächer die Kuppel, desto mehr
+  vec3 q = normalize(vP) * 3.2, i = floor(q), f = fract(q);
+  float d1 = 9.0, d2 = 9.0, id = 0.0;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+    vec3 g = vec3(float(x), float(y), float(z)), h = hash3(i + g);
+    float d = length(g + h - f);
+    if (d < d1) { d2 = d1; d1 = d; id = h.x; } else if (d < d2) d2 = d;
+  }
+  float crack = (1.0 - smoothstep(0.02, 0.07, d2 - d1)) * step(uGuard * 1.05, id);
+  float band = smoothstep(0.93, 1.0, sin(vP.y * 7.0 - uTime * 2.2));
+  float thin = 0.45 + 0.55 * uGuard;
+  float rim = pow(fr, 2.6);
+  float base = 1.0 - smoothstep(0.0, 0.12, vP.y / 1.9);
+  float a = (0.03 + rim * 0.75 + band * 0.07 + base * 0.45) * thin + crack * 0.85 + uHit * 0.25;
+  vec3 c = mix(vec3(0.55, 0.3, 1.2), vec3(1.5, 1.1, 0.45), clamp(rim * 1.1 + base, 0.0, 1.0));
+  c = mix(c, vec3(2.4, 2.0, 1.4), max(crack, uHit * 0.6));
+  gl_FragColor = vec4(c, clamp(a, 0.0, 0.9) * (1.0 - uBurst));
+}`
+
+interface SealView { dome: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; burst: number; root: THREE.Group; crystal: THREE.Group; rings: THREE.Object3D[]; cracks: THREE.Object3D[]; toon: ToonSet; gone: number }
 interface ChestView { lid: THREE.Object3D; gold: THREE.Object3D; glow: THREE.Mesh; t: number }
 
 export class Props {
@@ -214,7 +247,16 @@ export class Props {
     if (w.seals.length) {
       const base = this.geo(sealBase()), crystal = this.geo(sealCrystal()), r1 = this.geo(sealRing(1.0, 12)), r2 = this.geo(sealRing(0.82, 8))
       const cr = [0, 1, 2].map((i) => this.geo(cracks(i)))
+      const domeGeo = this.geo(new THREE.SphereGeometry(1.9, 36, 14, 0, Math.PI * 2, 0, Math.PI * 0.56).translate(0, 0.3, 0))
       for (const s of w.seals) {
+        const dome = new THREE.Mesh(domeGeo, this.mat(new THREE.ShaderMaterial({
+          vertexShader: DOME_VERT, fragmentShader: DOME_FRAG, transparent: true, depthWrite: false,
+          uniforms: { uTime: { value: 0 }, uGuard: { value: 1 }, uBurst: { value: 0 }, uHit: { value: 0 } },
+        })))
+        dome.position.set(s.x, 0.25, s.z)
+        dome.renderOrder = 3
+        dome.visible = false
+        this.root.add(dome)
         const t = this.toon() // eigener Satz: Aufblitzen je Siegel
         const root = new THREE.Group(), float = new THREE.Group()
         root.position.set(s.x, 0, s.z)
@@ -224,7 +266,7 @@ export class Props {
         const rings = [r1, r2].map((g, i) => { const m = toonMesh(g, toon); m.position.y = 2.05 - i * 0.55; m.rotation.x = i ? -0.3 : 0.24; root.add(m); return m })
         root.add(toonMesh(base, t), float, halo(0x40c8e0, 1.9, 0.35))
         this.root.add(root)
-        this.seals.push({ root, crystal: float, rings, cracks: crackMeshes, toon: t, gone: 0 })
+        this.seals.push({ dome, burst: 1, root, crystal: float, rings, cracks: crackMeshes, toon: t, gone: 0 })
       }
     }
 
@@ -270,6 +312,18 @@ export class Props {
     for (const t of this.toons) t.uniforms.uTime.value = time
     for (let i = 0; i < this.seals.length && i < w.seals.length; i++) {
       const s = w.seals[i], v = this.seals[i]
+      // Schutzkuppel
+      const guard = s.guardMax > 0 ? Math.max(0, s.guard / s.guardMax) : 0
+      const du = v.dome.material.uniforms
+      if (guard > 0 && !s.dead) v.burst = 0
+      else if (v.dome.visible) v.burst = Math.min(1, v.burst + dt * 2.8)
+      v.dome.visible = v.burst < 1 && (guard > 0 || v.dome.visible)
+      du.uTime.value = time
+      if (guard > 0) du.uGuard.value = guard
+      else du.uGuard.value = 0
+      du.uBurst.value = v.burst
+      du.uHit.value = guard > 0 ? Math.min(1, Math.max(0, s.flash * 9)) : 0
+      v.dome.scale.setScalar(1 + v.burst * 0.55 + (guard > 0 ? Math.sin(time * 2.3 + i) * 0.012 : 0))
       if (s.dead) {
         // kurz aufblähen, dann weg
         v.gone += dt

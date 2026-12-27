@@ -1,6 +1,7 @@
 // Testseite Bosse und Gefährten: window.shot(Szene) rendert ein Bild.
 import * as THREE from 'three'
 import { BossViews } from '../src/render/bosses'
+import { CompanionViews } from '../src/render/companions'
 import { HeroView } from '../src/render/hero'
 import { EnemyViews } from '../src/render/enemies'
 import { Pipeline, NEUTRAL_GRADE } from '../src/render/pipeline'
@@ -37,9 +38,7 @@ const hero: Hero = {
 const heroView = new HeroView(scene)
 const enemies = new EnemyViews(scene)
 const bosses = new BossViews(scene)
-let companions: any = null
-const compMod = import.meta.glob('../src/render/companions.ts')
-const ready = (async () => { const f = Object.values(compMod)[0]; if (f) companions = new ((await f()) as any).CompanionViews(scene) })()
+const companions = new CompanionViews(scene)
 
 export interface Shot {
   boss?: Partial<Enemy> & { kind: EnemyKind; x?: number; z?: number }
@@ -55,8 +54,7 @@ export interface Shot {
   dist?: number
 }
 let time = 10
-async function shot(s: Shot) {
-  await ready
+function shot(s: Shot) {
   bosses.clear()
   time += 20
   const T = s.T ?? 0.8, dt = 1 / 60
@@ -86,7 +84,7 @@ async function shot(s: Shot) {
     else heroView.sync({ ...hero, x: 500, px: 500 }, 'startklinge', 1, dt, time)
     enemies.sync(list, 1, time, dt)
     bosses.sync(list, 1, time, dt)
-    companions?.sync(comps, 1, time, dt)
+    companions.sync(comps, 1, time, dt)
   }
   for (let i = 0; i < Math.round((s.die ?? 0) * 60); i++) { time += dt; bosses.sync([], 1, time, dt) }
   const look = new THREE.Vector3(...(s.look ?? [0, 0.8, 0]))

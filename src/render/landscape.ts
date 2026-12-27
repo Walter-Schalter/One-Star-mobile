@@ -18,7 +18,7 @@ function rng(seed: number): () => number {
 let cached: { seed: number; h: Float32Array; wet: Float32Array } | null = null
 
 /** Höhenfeld 0..1 mit Tropfen-Erosion. wet = wie viel Wasser durchfloss (Flussläufe). */
-function heightfield(seed: number): { h: Float32Array; wet: Float32Array } {
+function heightfield(seed: number): { seed: number; h: Float32Array; wet: Float32Array } {
   if (cached?.seed === seed) return cached
   const r = rng(seed * 31 + 5)
   const h = new Float32Array(N * N), wet = new Float32Array(N * N)
@@ -104,7 +104,12 @@ varying float vG;
 void main() {
   float far = smoothstep(40.0, 210.0, length(vW.xz - uCenter));
   float k = mix(uAmount, 0.96, far);
-  vec3 c = mix(vC, uHaze, k) + vec3(1.0, 0.62, 0.25) * vG * (1.0 - far) * 1.6;
+  vec3 c = mix(vC, uHaze, k);
+  // Dörfer: einzelne kleine Lichter, wo die Maske gesetzt ist
+  vec2 cell = floor(vW.xz / 2.4);
+  float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+  float dot_ = smoothstep(0.42, 0.18, length(fract(vW.xz / 2.4) - 0.5)) * step(0.9, h);
+  c += vec3(1.0, 0.62, 0.25) * dot_ * smoothstep(0.05, 0.5, vG) * (1.0 - far) * 2.4;
   gl_FragColor = vec4(c, 1.0);
 }`
 
@@ -151,7 +156,7 @@ export function buildLandscape(
     tmp.copy(shade).lerp(sunC, lit)
     c.multiply(tmp).multiplyScalar(ao)
     col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b
-    if (style.lights && v < 0.4 && n.y > 0.85 && r() < 0.035 && Math.sin(i * 0.17 + 2) * Math.sin(j * 0.13) > 0.2) glow[k] = style.lights
+    if (style.lights && v < 0.4 && n.y > 0.85 && r() < 0.09 && Math.sin(i * 0.17 + 2) * Math.sin(j * 0.13) > 0.2) glow[k] = style.lights
   }
   const idx = new Uint32Array((N - 1) * (N - 1) * 6)
   let o = 0

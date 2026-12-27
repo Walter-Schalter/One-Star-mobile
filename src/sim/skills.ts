@@ -148,7 +148,9 @@ function meteorHit(w: World, x: number, z: number, size: number, dmg: number): v
   w.freeze = Math.max(w.freeze, 0.13)
   consumeSog(w, x, z, r, d)
   w.explode(x, z, r, d, 'feuer', { big: 3, knock: 17, burn: true, wall: 1, debris: true })
-  const lava = w.addField('lava', x, z, 4.3 * size, Infinity, 1.6 * Math.max(1, dmg / 24), 'feuer')
+  // Krater nur auf festem Boden, sonst auf der nächsten Bodenstelle
+  const p = w.grid.walkable(x, z) ? { x, z } : w.freeSpot(x, z)
+  const lava = w.addField('lava', p.x, p.z, 4.3 * size, Infinity, 1.6 * Math.max(1, dmg / 24), 'feuer')
   if (w.has('so2')) lava.data = 1
   if (w.has('so3')) lava.n = 1
 }

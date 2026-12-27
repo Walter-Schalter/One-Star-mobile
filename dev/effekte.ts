@@ -1,10 +1,13 @@
 // Testseite für die Kampfeffekte: feste Zeitschritte über window.run()/window.step().
 import * as THREE from 'three'
+import { EnemyViews } from '../src/render/enemies'
+import { HeroView } from '../src/render/hero'
+import { FLOOR, Grid, VOID, WALL } from '../src/sim/grid'
 import { Overlay } from '../src/render/overlay'
 import { NEUTRAL_GRADE, Pipeline } from '../src/render/pipeline'
 import { Vfx, type VfxWorld } from '../src/render/vfx'
 import type { Quality } from '../src/render/quality'
-import type { Field, FieldKind, GameEvent, Hero, Pickup, PickupKind, ProjKind, Projectile, Telegraph } from '../src/sim/types'
+import type { Enemy, EliteAffix, EnemyKind, Field, FieldKind, GameEvent, Hero, Pickup, PickupKind, ProjKind, Projectile, Telegraph } from '../src/sim/types'
 
 const canvas = document.getElementById('c') as HTMLCanvasElement
 const ov = document.getElementById('ov') as HTMLCanvasElement
@@ -14,50 +17,49 @@ const W = innerWidth, H = innerHeight
 pipe.resize(W, H, 1)
 pipe.setGrade({ ...NEUTRAL_GRADE, bloom: 0.75 })
 
+// Raster beginnt bei 0: Szene spielt um (O, O)
+const O = 40
 const scene = new THREE.Scene()
 scene.background = new THREE.Color(0x3a3048)
 const cam = new THREE.PerspectiveCamera(36, W / H, 0.5, 200)
-cam.position.set(0, 21, 16.5)
-cam.lookAt(0, 0.8, 0)
+cam.position.set(O, 21, O + 16.5)
+cam.lookAt(O, 0.8, O)
 scene.add(new THREE.HemisphereLight(0xcfc4ff, 0x6a4a38, 1.3))
 const sun = new THREE.DirectionalLight(0xffd6a8, 2)
 sun.position.set(-8, 12, 6)
 scene.add(sun)
 
-// Boden mit Fliesen, warmgrau
-const tex = (() => {
-  const c = document.createElement('canvas')
-  c.width = c.height = 256
-  const g = c.getContext('2d')!
-  for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) {
-    g.fillStyle = (x + y) % 2 ? '#8d8078' : '#968a80'
-    g.fillRect(x * 128, y * 128, 128, 128)
-    g.strokeStyle = '#6b6058'
-    g.lineWidth = 3
-    g.strokeRect(x * 128, y * 128, 128, 128)
+// Boden aus Zellen, links ein Abgrund, unten eine Mauer (für Schemen-Test)
+const grid = new Grid(40, 40)
+for (let cz = 0; cz < 40; cz++) for (let cx = 0; cx < 14; cx++) grid.set(cx, cz, VOID)
+for (let cx = 21; cx < 27; cx++) grid.set(cx, 22, WALL)
+{
+  const flaeche = new THREE.InstancedMesh(new THREE.BoxGeometry(1.96, 0.4, 1.96), new THREE.MeshStandardMaterial({ roughness: 0.9 }), 1600)
+  const mauer = new THREE.InstancedMesh(new THREE.BoxGeometry(2, 2.6, 2), new THREE.MeshStandardMaterial({ color: 0x6a5a50 }), 40)
+  const m = new THREE.Matrix4(), c = new THREE.Color()
+  let n = 0, k = 0
+  for (let cz = 0; cz < 40; cz++) for (let cx = 0; cx < 40; cx++) {
+    if (grid.at(cx, cz) === VOID) continue
+    flaeche.setMatrixAt(n, m.makeTranslation(cx * 2 + 1, -0.2, cz * 2 + 1))
+    flaeche.setColorAt(n++, c.setHex((cx + cz) % 2 ? 0x8d8078 : 0x968a80))
+    if (grid.at(cx, cz) === WALL) mauer.setMatrixAt(k++, m.makeTranslation(cx * 2 + 1, 1.3, cz * 2 + 1))
   }
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.SRGBColorSpace
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.repeat.set(20, 20)
-  return t
-})()
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }))
-scene.add(ground)
-
-const capsule = (color: number, x: number, z: number, s = 1) => {
-  const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.4 * s, 0.7 * s, 4, 10), new THREE.MeshToonMaterial({ color }))
-  m.position.set(x, 0.75 * s, z)
-  scene.add(m)
-  return m
+  flaeche.count = n; mauer.count = k
+  scene.add(flaeche, mauer)
 }
-const heroMesh = capsule(0xe86a4a, 0, 0, 1.15)
-const head = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 12), new THREE.MeshToonMaterial({ color: 0xffd7b8 }))
-head.position.set(0, 1.65, 0)
-scene.add(head)
-for (let i = 0; i < 46; i++) {
-  const a = i * 2.39996, r = 3 + Math.sqrt(i) * 1.7
-  capsule(0x3b2f63, Math.cos(a) * r * 1.25, Math.sin(a) * r * 0.75, 0.9)
+
+const heroView = new HeroView(scene)
+const enemyViews = new EnemyViews(scene)
+const enemies: Enemy[] = []
+function horde(n = 180): void {
+  const kinds: EnemyKind[] = ['huscher', 'huscher', 'huscher', 'huscher', 'schild', 'werfer', 'rammer', 'sprenger', 'rufer']
+  const affix: EliteAffix[] = ['riesig', 'brennend', 'flink', 'spaltend']
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.39996, r = 1.5 + Math.sqrt(i / n) * 11
+    const x = O + Math.cos(a) * r * 1.2, z = O + Math.sin(a) * r * 0.8, el = i % 41 === 20
+    enemies.push({ id: i, kind: el ? 'schild' : kinds[i % kinds.length], x, z, px: x, pz: z, y: 0, dir: Math.atan2(O - z, O - x), scale: el ? 1.35 : 1,
+      state: 'lauf', phase: i, spawn: 1, flash: 0, frozen: 0, burn: 0, stun: 0, elite: el ? affix[(i / 41) & 3] : null, r: 0.5, shielded: 0, dead: false } as unknown as Enemy)
+  }
 }
 
 const vfx = new Vfx(scene, q)
@@ -67,28 +69,35 @@ vfx.onShake = a => { shake = Math.max(shake, a) }
 vfx.onImpulse = s => pipe.impulse(s)
 
 const hero: Hero = {
-  x: 0, z: 0, px: 0, pz: 0, vx: 0, vz: 0, dir: 0, hp: 100, dead: false, dodgeT: 0, dodgeDx: 0, dodgeDz: 0, dodgeCharges: 2, dodgeCd: 0,
+  x: O, z: O, px: O, pz: O, vx: 0, vz: 0, dir: 0, hp: 100, dead: false, dodgeT: 0, dodgeDx: 0, dodgeDz: 0, dodgeCharges: 2, dodgeCd: 0,
   iframes: 0, shield: 0, cd: [0, 0, 0, 0], cdMax: [1, 1, 1, 1], attackCd: 0, attackStep: 0, sinceAttack: 0, whirl: 0, whirlSpent: 0,
   thrust: 0, thrustDx: 1, thrustDz: 0, thrustDist: 0, avatar: 0, castT: 0, castSkill: null, hurtT: 0,
 }
 const world: VfxWorld = { hero, projectiles: [], fields: [], telegraphs: [], pickups: [], time: 0 }
 let nid = 1
-const ev = (e: GameEvent) => { vfx.handle(e); overlay.handle(e) }
+vfx.setGrid(grid)
+const ev = (e: GameEvent) => {
+  const o = { ...e } as Record<string, unknown>
+  for (const k of ['x', 'z', 'x2', 'z2', 'tx', 'tz']) if (typeof o[k] === 'number') o[k] = (o[k] as number) + O
+  vfx.handle(o as GameEvent); overlay.handle(o as GameEvent)
+}
 
 const field = (kind: FieldKind, x: number, z: number, r: number, x2 = x, z2 = z, life = 1000): Field => {
-  const f: Field = { id: nid++, kind, x, z, x2, z2, vx: 0, vz: 0, r, t: 0, life, power: 1, tick: 0, n: 12, element: 'feuer', data: 0 }
+  const f: Field = { id: nid++, kind, x: x + O, z: z + O, x2: x2 + O, z2: z2 + O, vx: 0, vz: 0, r, t: 0, life, power: 1, tick: 0, n: 12, element: 'feuer', data: 0 }
   world.fields.push(f)
   return f
 }
 const proj = (kind: ProjKind, x: number, z: number, vx: number, vz: number, size = 1) => {
-  const p: Projectile = { id: nid++, kind, hostile: kind.startsWith('gegner') || kind === 'bossscherbe', x, z, y: 1.1, px: x, pz: z, vx, vz, vy: 0, r: 0.4, t: 0, life: 9, power: 1, pierce: 0, hit: new Set(), element: 'feuer', size, tx: 0, tz: 0, src: '' }
+  const p: Projectile = { id: nid++, kind, hostile: kind.startsWith('gegner') || kind === 'bossscherbe', x: x + O, z: z + O, y: 1.1, px: x + O, pz: z + O, vx, vz, vy: 0, r: 0.4, t: 0, life: 9, power: 1, pierce: 0, hit: new Set(), element: 'feuer', size, tx: 0, tz: 0, src: '' }
   world.projectiles.push(p)
 }
 const tele = (shape: Telegraph['shape'], x: number, z: number, o: Partial<Telegraph> = {}) => {
-  world.telegraphs.push({ id: nid++, shape, x, z, x2: x, z2: z, r: 2, r2: 0, dir: 0, arc: 1.4, t: 0, dur: 1.2, dmg: 1, owner: 0, effect: '', hostile: true, ...o })
+  const g = { id: nid++, shape, x, z, x2: x, z2: z, r: 2, r2: 0, dir: 0, arc: 1.4, t: 0, dur: 1.2, dmg: 1, owner: 0, effect: '' as const, hostile: true, ...o }
+  g.x += O; g.z += O; g.x2 += O; g.z2 += O
+  world.telegraphs.push(g)
 }
 const pickup = (kind: PickupKind, x: number, z: number) => {
-  world.pickups.push({ id: nid++, kind, x, z, px: x, pz: z, y: 0, vx: 0, vz: 0, vy: 0, amount: 3, magnet: false, t: 1 })
+  world.pickups.push({ id: nid++, kind, x: x + O, z: z + O, px: x + O, pz: z + O, y: 0, vx: 0, vz: 0, vy: 0, amount: 3, magnet: false, t: 1 })
 }
 const death = (x: number, z: number, o: Partial<Extract<GameEvent, { e: 'death' }>> = {}) =>
   ev({ e: 'death', x, z, y: 0, kind: 'huscher', scale: 1, dx: Math.sign(x) || 1, dz: Math.sign(z) * 0.5, overkill: 0, element: 'feuer', frozen: false, elite: false, ...o })
@@ -154,6 +163,17 @@ const scenes: Record<string, () => void> = {
   wirbel: () => { hero.whirl = 3; ev({ e: 'cast', skill: 'klingenwirbel', x: 0, z: 0, tx: 1, tz: 0, rank: 1 }) },
   stoss: () => { hero.thrust = 1; ev({ e: 'cast', skill: 'donnerstoss', x: 0, z: 0, tx: 7, tz: 0, rank: 1 }) },
   geist: () => { hero.avatar = 5; hero.shield = 20 },
+  horde: () => horde(),
+  treffer: () => {
+    for (const e of enemies) if (Math.hypot(e.x - hero.x, e.z - hero.z) < 6) ev({ e: 'hit', x: e.x - O, z: e.z - O, y: 0.5, dmg: 9 + (e.id % 9) * 4, crit: e.id % 9 === 3, element: 'klinge', kill: false, big: false, id: e.id })
+    ev({ e: 'streak', n: 128 })
+  },
+  sog: () => { const f = field('gefahr', 0.5, 0.5, 7); f.data = 1; tele('kreis', 0.5, 0.5, { r: 4.4 }) },
+  abgrund: () => { field('lava', -12, -2, 4); field('feuer', -11.5, 6, 3); tele('kreis', -12.5, -7, { r: 3 }) },
+  mauer: () => { hero.x = hero.px = O + 6; hero.z = hero.pz = O + 3.4 },
+  fund: () => { pickup('truhe', -7, -5); pickup('fragment', 8, -4); pickup('funke', 2, 3) },
+  neu: () => { proj('laterne', -4, -3, 9, 1); proj('fels', 4, -3, 9, 1, 1.4); field('heil', 6, 3, 3) },
+  sturz: () => ev({ e: 'explosion', x: 2, z: -1, r: 8.5, element: 'feuer', big: 3 }),
 }
 
 let time = 0
@@ -164,9 +184,11 @@ function sim(dt: number): void {
   for (const p of world.projectiles) { p.t += dt; p.px = p.x; p.pz = p.z; p.x += p.vx * dt * 0.15; p.z += p.vz * dt * 0.15 }
   if (hero.thrust > 0) { hero.px = hero.x; hero.x += dt * 12 }
   world.time = time
+  overlay.setHero(hero.x, hero.z)
+  heroView.sync(hero, 'startklinge', 1, dt, time)
+  enemyViews.sync(enemies, 1, time, dt)
   vfx.update(dt, time)
   vfx.sync(world, 1, time)
-  heroMesh.position.x = head.position.x = hero.x
 }
 const proj2 = new THREE.Vector3()
 function render(dt: number): void {
@@ -193,7 +215,8 @@ const api = {
   },
   clear() {
     world.fields.length = world.telegraphs.length = world.projectiles.length = world.pickups.length = 0
-    Object.assign(hero, { x: 0, px: 0, whirl: 0, thrust: 0, avatar: 0, shield: 0 })
+    enemies.length = 0
+    Object.assign(hero, { x: O, px: O, z: O, pz: O, whirl: 0, thrust: 0, avatar: 0, shield: 0 })
     vfx.clear(); overlay.clear(); shake = 0
     for (let i = 0; i < 40; i++) sim(0.05)
   },

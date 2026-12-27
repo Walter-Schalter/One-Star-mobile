@@ -2,7 +2,8 @@
 import { CELL, DECO, FLOOR, Grid, PILLAR, VOID, WALL } from './grid'
 import { Rng } from './rng'
 import type { FloorSpec } from './director'
-import { floorDef } from '../data/floors'
+import { floorDef, themeOf } from '../data/floors'
+import { CAMP_H, CAMP_START, CAMP_W, STATIONS } from '../data/camp'
 
 /** Fester Übungsraum für Tests und Leistungsmessung. */
 export function probeRoom(seed: number): { grid: Grid; spec: FloorSpec } {
@@ -26,7 +27,7 @@ export function probeRoom(seed: number): { grid: Grid; spec: FloorSpec } {
     grid: g,
     spec: {
       floor: 1, hpScale: 1, dmgScale: 1, start: c(14, 12), exit: c(14, 5), objective: { kind: 'probe', need: 600, have: 0, text: 'Besiege die Horde', done: false },
-      seals: [], chests: [], leaders: [], boss: null, mix: [{ kind: 'huscher', w: 1 }], eliteChance: 0.25, guard: 0, fund: null, curse: null, alive: [22, 150],
+      seals: [], chests: [], leaders: [], boss: null, mix: [{ kind: 'huscher', w: 1 }], eliteChance: 0.25, guard: 0, pace: 1, gift: false, fund: null, curse: null, alive: [22, 150],
     },
   }
 }
@@ -158,7 +159,30 @@ function tryFloor(floor: number, seed: number): { grid: Grid; spec: FloorSpec } 
       objective: { kind: def.kind, need: def.need, have: 0, text: def.text, done: false },
       seals: seals.map(m), chests: chests.map((c) => ({ x: c.x * CELL, z: c.z * CELL })),
       leaders: leaders.map((p, i) => ({ ...m(p), ...def.leaders![i] })),
-      boss: def.boss ?? null, mix: def.mix, eliteChance: def.elite, guard: def.guard ?? 0, alive: def.alive, fund: m(fund[0]), curse: def.curse?.id ?? null,
+      boss: def.boss ?? null, mix: def.mix, eliteChance: def.elite, guard: def.guard ?? 0, pace: def.pace ?? 1, gift: false, alive: def.alive, fund: m(fund[0]), curse: def.curse?.id ?? null, theme: themeOf(floor),
+    },
+  }
+}
+
+/** Das Lager: eine Terrasse am Fuß des Turms, ohne Gegner. */
+export function makeCamp(): { grid: Grid; spec: FloorSpec } {
+  const g = new Grid(CAMP_W, CAMP_H)
+  for (let z = 0; z < CAMP_H; z++) for (let x = 0; x < CAMP_W; x++) {
+    const u = (x + 0.5 - CAMP_W / 2) / (CAMP_W / 2 - 1.6), v = (z + 0.5 - CAMP_H / 2) / (CAMP_H / 2 - 1.6)
+    g.set(x, z, Math.abs(u) ** 3.2 + Math.abs(v) ** 3.2 > 1 ? VOID : FLOOR)
+  }
+  // Grundflächen der Stationen, damit man nicht hindurchläuft (gezeichnet in render/camp.ts)
+  for (const s of STATIONS) {
+    const cx = Math.floor(s.x / CELL), cz = Math.floor(s.z / CELL)
+    if (s.id === 'tor') for (let x = cx - 3; x <= cx + 2; x++) { g.set(x, 2, DECO); if (x < cx - 1 || x > cx) g.set(x, 3, DECO) }
+    else g.set(cx, cz, DECO)
+  }
+  const [grid, start] = [g, CAMP_START]
+  return {
+    grid,
+    spec: {
+      floor: 1, start, exit: { x: -99, z: -99 }, hpScale: 1, dmgScale: 1, objective: { kind: 'probe', need: 1e9, have: 0, text: '', done: false },
+      seals: [], chests: [], leaders: [], boss: null, mix: [{ kind: 'huscher', w: 1 }], eliteChance: 0, guard: 0, pace: 1, gift: false, fund: null, curse: null, alive: [0, 0],
     },
   }
 }

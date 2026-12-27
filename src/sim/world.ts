@@ -125,7 +125,18 @@ export class World {
 
   step(input: Input): void {
     this.time += DT
-    if (this.freeze > 0) { this.freeze -= DT; for (const e of this.enemies) { e.px = e.x; e.pz = e.z } this.hero.px = this.hero.x; this.hero.pz = this.hero.z; return }
+    if (input.dodge) this.dodgeBuf = 0.16
+    if (this.freeze > 0) {
+      // Trefferstopp: alles steht, aber Tastendrücke gehen nicht verloren
+      this.freeze -= DT
+      for (let i = 0; i < 4; i++) if (input.cast[i]) this.castBuf[i] = 0.25
+      for (const e of this.enemies) { e.px = e.x; e.pz = e.z }
+      for (const p of this.projectiles) { p.px = p.x; p.pz = p.z }
+      for (const p of this.pickups) { p.px = p.x; p.pz = p.z }
+      for (const c of this.companions) { c.px = c.x; c.pz = c.z }
+      this.hero.px = this.hero.x; this.hero.pz = this.hero.z
+      return
+    }
     if (this.slow > 0) this.slow -= DT
     /** Zeit für Gegner */
     const edt = this.slow > 0 ? DT * 0.35 : DT
@@ -169,11 +180,13 @@ export class World {
     if (h.dodgeCharges < maxCharges && (h.dodgeCd -= DT) <= 0) { h.dodgeCharges++; h.dodgeCd = 1.05 }
 
     const aim = Math.atan2(input.az - h.z, input.ax - h.x)
-    if (input.dodge && h.dodgeT <= 0 && h.dodgeCharges > 0 && h.thrust <= 0) {
+    this.dodgeBuf -= DT
+    if (this.dodgeBuf > 0 && h.dodgeT <= 0 && h.dodgeCharges > 0 && h.thrust <= 0) {
       const dl = ml > 0.1 ? 1 : 0
       h.dodgeDx = dl ? mx / (Math.hypot(mx, mz) || 1) : Math.cos(aim)
       h.dodgeDz = dl ? mz / (Math.hypot(mx, mz) || 1) : Math.sin(aim)
       h.dodgeT = 0.2
+      this.dodgeBuf = 0
       if (h.dodgeCharges === maxCharges) h.dodgeCd = 1.05
       h.dodgeCharges--
       h.iframes = Math.max(h.iframes, 0.3)
@@ -187,7 +200,7 @@ export class World {
       vx = h.dodgeDx * 25; vz = h.dodgeDz * 25
       this.dodgeEffects()
     } else {
-      let sp = b.speed * (h.whirl > 0 ? 1.12 : 1) * (h.avatar > 0 ? 1.15 : 1)
+      let sp = b.speed * (this.spec.curse === 'hast' ? 1.25 : 1) * (h.whirl > 0 ? 1.12 : 1) * (h.avatar > 0 ? 1.15 : 1)
       if (this.fields.length) for (const f of this.fields) if (f.kind === 'eis' && this.d2(f.x, f.z, h.x, h.z) < f.r * f.r) { sp *= 1.35; break }
       // weiche, aber schnelle Beschleunigung
       const k = Math.min(1, DT * 16)
@@ -338,6 +351,7 @@ export class World {
   }
   private perfectCd = 0
   private castBuf = [0, 0, 0, 0]
+  private dodgeBuf = 0
   /** Kettenbrand: begrenzt die Zahl der Folgeexplosionen je Sekunde */
   private chainT = 0
   private perfect(): void {
@@ -384,12 +398,12 @@ export class World {
   spawn(kind: EnemyKind, x: number, z: number, elite: EliteAffix | null = null, leader = false): Enemy | null {
     if (this.enemies.length >= MAX_ENEMIES) return null
     const d = ENEMIES[kind], q = elite ? ELITE[elite] : null
-    const hp = d.hp * this.hpMult * (q ? q.hp : 1) * (leader ? 6 : 1)
+    const hp = d.hp * this.hpMult * (q ? q.hp : 1) * (leader ? 8 : 1)
     const scale = (q ? q.scale : 1) * (leader ? 1.15 : 1)
     const e: Enemy = {
       id: this.ids++, kind, elite, leader, x, z, px: x, pz: z, vx: 0, vz: 0, kx: 0, kz: 0, y: 0, vy: 0,
       dir: Math.atan2(this.hero.z - z, this.hero.x - x), r: d.r * scale, scale, hp, maxHp: hp,
-      dmg: d.dmg * (q ? q.dmg : 1), speed: d.speed * (q ? q.speed : 1) * this.rng.range(0.88, 1.12), spawn: 0,
+      dmg: d.dmg * (q ? q.dmg : 1), speed: d.speed * (this.spec.curse === 'hast' ? 1.35 : 1) * (q ? q.speed : 1) * this.rng.range(0.88, 1.12), spawn: 0,
       burn: 0, burnDmg: 0, frozen: 0, chill: 0, stun: 0, shielded: 0, held: 0, state: 'lauf', t: 0, tx: 0, tz: 0,
       los: true, losT: 0, flash: 0, dotSum: 0, dotN: 0, phase: this.rng.range(0, 6.28), bossPhase: 1, attack: '', data: 0, dead: false, cdA: this.rng.range(0.5, 2.5), cdB: 0,
     }
@@ -507,7 +521,7 @@ export class World {
     if (e.elite) { this.drop('waechterherz', e.x, e.z, e.leader ? 2 : 1); this.drop('splitter', e.x, e.z, 5); if (d.drop && d.drop !== 'splitter') this.drop(d.drop, e.x, e.z, 3) }
     if (this.rng.chance(e.elite ? 1 : 0.008 + (h.hp < this.build.maxHp * 0.4 ? 0.02 : 0))) this.drop('herz', e.x, e.z, 1)
     // Folgen
-    if (e.elite === 'spaltend') for (let i = 0; i < 6; i++) this.spawn('huscher', e.x + this.rng.range(-1, 1), e.z + this.rng.range(-1, 1))
+    if (e.elite === 'spaltend' && !silent) for (let i = 0; i < 6; i++) this.spawn('huscher', e.x + this.rng.range(-1, 1), e.z + this.rng.range(-1, 1))
     if (e.kind === 'sprenger' && !silent) this.after(0.12, () => this.kesselBlast(e.x, e.z, e.scale))
     if (e.frozen > 0 && this.has('fr1')) for (let i = 0; i < 4; i++) this.shoot('splitter', e.x, e.z, this.rng.range(0, 6.28), 15, this.skill('frostwoge').dmg * 0.6, { life: 0.4, pierce: 2, r: 0.35, element: 'frost', ignore: e.id })
     if ((e.burn > 0 || element === 'feuer') && this.has('fb6') && this.chainT < this.time + 0.5) { this.chainT = Math.max(this.chainT, this.time) + 0.03; this.after(0.14, () => this.explode(e.x, e.z, 2.3, this.skill('feuerball').dmg * 0.35, 'feuer', { big: 0, burn: true })) }
@@ -685,7 +699,7 @@ export class World {
       p.t += DT
       p.px = p.x; p.pz = p.z
       const d2 = this.d2(p.x, p.z, h.x, h.z)
-      if (!p.magnet && !h.dead && p.t > 0.35 && (d2 < mr || this.exit.open)) { p.magnet = true; p.t = 0.36 }
+      if (!p.magnet && !h.dead && p.t > (p.kind === 'truhe' ? 1.2 : 0.35) && (d2 < mr || this.exit.open)) { p.magnet = true; p.t = 0.36 }
       if (p.magnet) {
         const d = Math.sqrt(d2) || 1, s = Math.min(32, 6 + (p.t - 0.35) * 42)
         p.x += ((h.x - p.x) / d) * s * DT; p.z += ((h.z - p.z) / d) * s * DT

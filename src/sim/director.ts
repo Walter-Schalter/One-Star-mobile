@@ -23,8 +23,12 @@ export interface FloorSpec {
   alive: [number, number]
   /** Platz des Fundstücks */
   fund: { x: number; z: number } | null
+  /** Mitten in der Etage liegt eine neue Fähigkeit als Fund bereit */
+  gift: boolean
   /** Turmfluch im Endlos-Modus */
   curse: string | null
+  pace: number
+  theme?: string
 }
 
 export function updateDirector(w: World): void {
@@ -46,6 +50,7 @@ export function updateDirector(w: World): void {
     w.after(1.2, () => { w.exit.open = true; w.emit({ e: 'exit', x: w.exit.x, z: w.exit.z }) })
     return
   }
+  if (s.gift && o.have >= o.need * 0.3) { s.gift = false; const p = w.freeSpot(h.x + Math.cos(h.dir) * 5, h.z + Math.sin(h.dir) * 5); w.drop('truhe', p.x, p.z, 1) }
   let alive = 0
   for (const e of w.enemies) if (!e.dead && e.state !== 'fall') alive++
   const ramp = Math.min(1, d.t / 90)
@@ -56,9 +61,9 @@ export function updateDirector(w: World): void {
   // Siegel sind bewacht: Steht der Held davor, kommt der Nachschub von allen Seiten
   if (d.cd > 0 || alive >= want) return
   const lack = want - alive
-  const n = Math.max(3, Math.min(34, Math.ceil(lack * 0.6)))
+  const n = Math.max(3, Math.min(w.might > 3 ? 45 : 34 / (s.pace * s.pace), Math.ceil(lack * 0.6)))
   spawnPack(w, n)
-  d.cd = w.might > 3 ? (lack > want * 0.4 ? 0.2 : 0.6) : lack > want * 0.5 ? 1.1 : 1.8
+  d.cd = w.might > 3 ? (lack > want * 0.4 ? 0.2 : 0.6) : (lack > want * 0.5 ? 1.1 : 1.8) * s.pace
 }
 
 /** Eine Gruppe erscheint außerhalb des direkten Umfelds, aber auf erreichbarem Boden. */

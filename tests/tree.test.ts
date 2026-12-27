@@ -11,7 +11,8 @@ import { DT, World } from '../src/sim/world'
 const SKILL_OF: Record<string, SkillId> = { fb: 'feuerball', fr: 'frostwoge', so: 'sonnensturz', sg: 'sog', ph: 'phasensprung', ss: 'sternenschlund', kw: 'klingenwirbel', ds: 'donnerstoss', hs: 'himmelsschnitt' }
 
 /** Festes Drehbuch in einem Raum voller Gegner. Liefert einen Fingerabdruck des Verlaufs. */
-function play(node: string, on: boolean): string {
+function play(node: string, on: boolean): string { return script(node, on, 4) + script(node, on, 1) }
+function script(node: string, on: boolean, hp: number): string {
   const need: string[] = []
   const add = (id: string) => { for (const r of NODE[id].req.slice(0, 1)) { add(r); need.push(r) } }
   add(node)
@@ -19,7 +20,7 @@ function play(node: string, on: boolean): string {
   const slots: SkillId[] = [main, main === 'sog' ? 'feuerball' : 'sog', main === 'sonnensturz' ? 'feuerball' : 'sonnensturz', main === 'frostwoge' ? 'donnerstoss' : 'frostwoge']
   if (node.startsWith('px')) slots.splice(0, 4, 'frostwoge', 'feuerball', 'sonnensturz', 'sog')
   const { grid, spec } = probeRoom(4)
-  spec.alive = [70, 90]; spec.objective.need = 1e9; spec.hpScale = 4
+  spec.alive = [70, 90]; spec.objective.need = 1e9; spec.hpScale = hp
   // Säulen rund um den Helden, damit auch Wandknoten zum Zug kommen
   for (let i = 0; i < 12; i++) grid.set(Math.round(14 + Math.cos(i * 0.52) * 4), Math.round(12 + Math.sin(i * 0.52) * 4), i % 3 ? 2 : 0)
   const hard = node === 'px1'

@@ -14,6 +14,35 @@ const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
 const ease = (v: number) => { const t = clamp01(v); return t * t * (3 - 2 * t) }
 /** schnell raus mit Überschwingen */
 const back = (v: number) => { const t = clamp01(v) - 1; return 1 + t * t * (2.7 * t + 1.7) }
+// Helle Kontur über allem: erst die Figur als Maske an die Nahebene schreiben (ohne Farbe),
+// dann die etwas größere Hülle knapp dahinter. Sichtbar bleibt nur der Saum, auch über Effekten und Mauern.
+const KONTUR_V = /* glsl */ `
+attribute vec3 aSmooth;
+uniform float uW; uniform float uZ; uniform float uVor;
+void main() {
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vec4 p = projectionMatrix * mv;
+  if (uW > 0.0) {
+    vec3 cn = mat3(projectionMatrix) * (mat3(modelViewMatrix) * aSmooth);
+    float asp = projectionMatrix[0][0] / projectionMatrix[1][1];
+    vec2 d = vec2(cn.x / asp, cn.y);
+    d /= max(length(d), 1e-5);
+    float dunkel = clamp(0.03 * projectionMatrix[1][1] / p.w, 0.0032, 0.008);
+    p.xy += d * vec2(asp, 1.0) * (dunkel + uW) * p.w;
+  }
+  if (uVor > 0.0) {                       // Tiefe zur Kamera rücken (Schemen): Eigenverdeckung zählt nicht
+    vec4 n = projectionMatrix * vec4(mv.xyz + vec3(0.0, 0.0, uVor), 1.0);
+    p.z = n.z / n.w * p.w;
+  } else if (uZ != 0.0) p.z = uZ * p.w;
+  gl_Position = p;
+}`
+const konturMat = (w: number, z: number, vor: number, farbe: number, deck: number, extra: THREE.ShaderMaterialParameters = {}) => new THREE.ShaderMaterial({
+  uniforms: { uW: { value: w }, uZ: { value: z }, uVor: { value: vor }, uC: { value: new THREE.Color(farbe) }, uA: { value: deck } },
+  vertexShader: KONTUR_V,
+  fragmentShader: 'uniform vec3 uC; uniform float uA; void main() { gl_FragColor = vec4(uC, uA);\n#include <colorspace_fragment>\n }',
+  transparent: true, depthWrite: false, ...extra,
+})
+
 const both = (f: (s: 1 | -1) => THREE.BufferGeometry[]) => [...f(1), ...f(-1)]
 
 // ---------------------------------------------------------------- Körperteile
@@ -312,6 +341,12 @@ export class HeroView {
   private flashT = 0; private flashDur = 0.001
   private flashColor = new THREE.Color()
   private lastHurt = 0
+  private kontur = [
+    // Schemen, wo etwas mehr als 1,2 m davor steht (Mauern)
+    konturMat(0, 0, 1.2, 0x70e8ff, 0.4, { depthFunc: THREE.GreaterDepth }),
+    konturMat(0, -0.998, 0, 0x000000, 1, { depthFunc: THREE.AlwaysDepth, depthWrite: true, colorWrite: false }),
+    konturMat(0.0036, -0.997, 0, 0xc8fbff, 0.75),
+  ]
 
   constructor(scene: THREE.Scene) {
     this.scene = scene
@@ -320,6 +355,11 @@ export class HeroView {
       const mesh = toonMesh(g, this.toon)
       mesh.position.set(x, y, z)
       parent.add(mesh)
+      for (let i = 0; i < 3; i++) {
+        const k = new THREE.Mesh(g, this.kontur[i])
+        k.renderOrder = 30 + i
+        mesh.add(k)
+      }
       return mesh
     }
     this.root.add(this.body)
@@ -642,5 +682,6 @@ export class HeroView {
     for (const s of this.scarves) { this.scene.remove(s.mesh); s.dispose() }
     this.shadow.geometry.dispose(); (this.shadow.material as THREE.Material).dispose()
     this.toon.dispose()
+    for (const k of this.kontur) k.dispose()
   }
 }
