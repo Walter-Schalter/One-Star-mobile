@@ -97,7 +97,7 @@ vec3 tap(vec2 o) {
   vec3 c = texture2D(tSrc, vUv + o * uTexel).rgb;
   if (uFirst) {
     // NaN/Inf abfangen, sehr helle Einzelpixel begrenzen (kein Flimmern)
-    c = min(max(c, vec3(0.0)), vec3(24.0));
+    c = min(max(c, vec3(0.0)), vec3(5.0));
     float m = max(c.r, max(c.g, c.b));
     float soft = clamp(m - uThreshold + 0.3, 0.0, 0.6);
     c *= max(soft * soft / 1.2, m - uThreshold) / max(m, 1e-4);
@@ -147,7 +147,11 @@ void main() {
   float k = (1.0 - ao) * uAo * (1.0 - smoothstep(0.7, 1.4, lum));
   col *= mix(vec3(1.0), vec3(0.22, 0.17, 0.34), k);
 #endif
-  col += texture2D(tBloom, uv).rgb * uBloom;
+  // Bloom mit weicher Obergrenze, danach Spitzen stauchen: viele Effekte übereinander werden nie reinweiß
+  vec3 glanz = texture2D(tBloom, uv).rgb * uBloom;
+  col += glanz / (1.0 + max(glanz.r, max(glanz.g, glanz.b)) * 2.2);
+  float spitze = max(col.r, max(col.g, col.b));
+  if (spitze > 0.8) col *= (0.8 + (spitze - 0.8) / (1.0 + (spitze - 0.8) * 2.2)) / spitze;
   col = aces(col * uExposure);
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
   col *= mix(vec3(1.0), uShadows * 2.0, (1.0 - smoothstep(0.0, 0.45, l)));

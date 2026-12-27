@@ -7,6 +7,7 @@ import type { Enemy } from '../sim/types'
 import { ball, hoop, jitter, lathe, merge, part, slab, spike, tube, type V3 } from './geo'
 import { makeToon, toonMesh, type ToonSet } from './toon'
 import { HOSTILE } from './palette'
+import { kontur, konturMaske } from './hero'
 
 export const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
 export const ease = (v: number) => { const t = clamp01(v); return t * t * (3 - 2 * t) }
@@ -65,6 +66,15 @@ export class Rig {
     this.mesh.children[0].frustumCulled = false
     this.mesh.visible = false
     scene.add(this.mesh)
+  }
+
+  /** Dezenter Umriss in Gefahrenfarbe über allen Effekten (Bosse im Nahkampf). */
+  umriss(): void {
+    kontur(this.mesh, this.mesh.geometry, this.mats, [
+      konturMaske(-0.998, 27),
+      { w: 0.0042, z: -0.997, farbe: HOSTILE, deck: 0.9, ordnung: 28, extra: { depthWrite: true } },
+      { w: 0.0068, z: -0.996, farbe: 0x14040a, deck: 0.6, ordnung: 29 },
+    ])
   }
 
   /** Knochen i anlegen; parent < 0 = Wurzel */
@@ -781,6 +791,7 @@ export class BossViews {
 
   private makeWarden(scene: THREE.Scene): Boss {
     const rig = new Rig(scene, wardenGeo())
+    rig.umriss()
     const b = (i: number, p: number, x = 0, y = 0, z = 0) => rig.bone(i, p, x, y, z)
     b(W.root, -1); b(W.hips, W.root, 0, 1.95, 0); b(W.torso, W.hips, 0, 0.25, 0)
     b(W.head, W.torso, 0, 2.3, 0.6); b(W.beard, W.head, 0, -0.34, 0.5)
@@ -799,6 +810,7 @@ export class BossViews {
   private makeMirror(scene: THREE.Scene): Boss {
     const geo = mirrorGeo()
     const rig = new Rig(scene, geo)
+    rig.umriss()
     const b = (i: number, p: number, x = 0, y = 0, z = 0) => rig.bone(i, p, x, y, z)
     b(S.root, -1); b(S.hips, S.root, 0, 0.82, 0); b(S.torso, S.hips, 0, 0.03, 0); b(S.head, S.torso, 0, 0.6, 0)
     for (const [s, up, fore] of [[-1, S.armR, S.foreR], [1, S.armL, S.foreL]] as const) {

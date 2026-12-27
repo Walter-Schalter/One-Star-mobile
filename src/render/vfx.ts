@@ -67,6 +67,8 @@ float h1(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
 
 const HEAD_F = /* glsl */ `
 uniform float uTime;
+uniform float uDeck;     // < 1, wenn viele Effekte gleichzeitig laufen
+float gSchutz = 0.0;     // 1 = gegnerisch, bleibt voll deckend
 varying vec2 vUv; varying vec4 vS; varying vec4 vP; varying vec4 vC0; varying vec4 vC1; varying vec4 vC2; varying vec3 vN; varying vec3 vV;
 #define PI 3.14159265
 float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -89,6 +91,7 @@ float rissnetz(vec2 p) {
 float ab(float grenze, float x) { float w = fwidth(x) + 1e-4; return smoothstep(grenze - w, grenze + w, x); }
 // Farbe + Deckung: a = Sichtbarkeit, deck 1 = gemalt, 0 = rein additiv
 void aus(vec3 col, float a, float deck) {
+  a *= mix(uDeck, 1.0, gSchutz);
   if (a < 0.004) discard;
   col *= min(1.0, 1.9 / max(max(col.r, col.g), max(col.b, 0.001)));   // Helligkeit deckeln, Farbton bleibt
   gl_FragColor = vec4(col, 1.0);
@@ -142,12 +145,12 @@ void main() {
     float puls = 0.8 + 0.3 * sin(t * 2.2 + fbm(m * 1.1) * 8.0);
     float heiss = smoothstep(1.0, 0.15, d);
     col = mix(vec3(0.07, 0.025, 0.02), vec3(0.2, 0.05, 0.02), noise(m * 4.0));
-    col = mix(col, vC1.rgb * 1.2 * puls, 1.0 - ab(0.13 + heiss * 0.09, cr));
-    col = mix(col, vC0.rgb * 1.5 * puls, (1.0 - ab(0.04 + heiss * 0.05, cr)));
+    col = mix(col, vC1.rgb * 0.95 * puls, 1.0 - ab(0.13 + heiss * 0.09, cr));
+    col = mix(col, vC0.rgb * 1.05 * puls, (1.0 - ab(0.04 + heiss * 0.05, cr)));
     col = mix(col, mix(vC1.rgb, vC0.rgb, ab(0.6, fbm(m * 1.7 - t * 0.5))) * 1.15, 1.0 - ab(0.3, d + (n - 0.5) * 0.5));
     float wall = ab(0.86, e);
     col = mix(col, vec3(0.05, 0.02, 0.02), wall);
-    col = mix(col, vC1.rgb * 1.6 * puls, ab(0.86, e) * (1.0 - ab(0.91, e)));
+    col = mix(col, vC1.rgb * 1.2 * puls, ab(0.86, e) * (1.0 - ab(0.91, e)));
     a = (1.0 - ab(1.04, e)) * 0.95;
     if (a < 0.5) { float g = exp(-max(0.0, e - 1.0) * 5.0) * 0.3 * puls; col = vC1.rgb; a = max(a, g); deck = 0.3; }
   } else if (typ == 2) {   // Eis: Glasur mit Facetten
@@ -277,11 +280,14 @@ void main() {
   }
   // Schein läuft vor der Quadratkante auf 0
   a *= typ == 6 || typ == 7 ? (1.0 - smoothstep(0.75, 1.0, abs(vUv.y))) * (1.0 - smoothstep(0.85, 1.0, abs(vUv.x))) : 1.0 - smoothstep(0.82, 0.99, length(vUv));
+  if (typ >= 12) gSchutz = 1.0;
+  else if (typ < 3 || typ == 6) a *= 0.68;   // eigene Flächen: Boden und Gegner bleiben sichtbar
   aus(col, a * fade * boden(), deck);
 }`
 
 // vP: x = Fortschritt, y = Radius, z = Innenradius / halbe Länge, w = Öffnungswinkel. vC0 Rand, vC1 Fläche, vC2 Kontur
 const TELE_F = HEAD_F + MASKE_F + /* glsl */ `
+uniform float uNurRand;
 void main() {
   int typ = int(vS.z + 0.5);
   float p = clamp(vP.x, 0.0, 1.0), R = vP.y;
@@ -318,6 +324,8 @@ void main() {
   col = mix(col, mix(vC1.rgb * 1.6, vC0.rgb * 1.5, blink), rand); a = max(a, rand);
   float kontur = ab(0.0, sd) * (1.0 - ab(0.11, sd));
   col = mix(col, vec3(0.03, 0.0, 0.015), kontur); a = max(a, kontur * 0.85);
+  if (uNurRand > 0.5) a = max(rand, max(kontur * 0.9, front * 0.6));
+  gSchutz = 1.0;
   aus(col, a * vC0.a * boden(), 0.92);
 }`
 
@@ -774,6 +782,7 @@ void main() {
 const BOLT_F = HEAD_F + /* glsl */ `
 void main() {
   int typ = int(vS.z + 0.5);
+  if (typ >= 1 && typ <= 3) gSchutz = 1.0;
   vec2 q = vUv;
   float t = vP.x + vS.w * 10.0;
   float d = length(q);
@@ -956,9 +965,9 @@ function maskenTextur(w: number, h: number): THREE.DataTexture {
   return t
 }
 
-function shader(vert: string, frag: string, uTime: { value: number }, ground = false, opts: Partial<THREE.ShaderMaterialParameters> = {}): THREE.ShaderMaterial {
+function shader(vert: string, frag: string, gemeinsam: Record<string, THREE.IUniform>, ground = false, opts: Partial<THREE.ShaderMaterialParameters> = {}): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { uTime }, vertexShader: vert, fragmentShader: frag,
+    uniforms: { ...gemeinsam }, vertexShader: vert, fragmentShader: frag,
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     polygonOffset: ground, polygonOffsetFactor: ground ? -2 : 0, polygonOffsetUnits: ground ? -2 : 0,
@@ -1101,8 +1110,11 @@ export class Vfx {
   readonly particles: Particles
   private readonly root = new THREE.Group()
   private readonly uTime = { value: 0 }
+  private readonly uDeck = { value: 1 }
+  private lastFlaechen = 0
   private dens = 1
   private t = 0
+  private last = 0       // Effektlast: viele Explosionen und Flächen
   private syncT = 0
   private heroX = 0
   private heroZ = 0
@@ -1153,8 +1165,8 @@ export class Vfx {
     const band = new THREE.PlaneGeometry(1, 2, 96, 1).translate(0.5, 0, 0)      // x 0..1, y -1..1
     const gem = new THREE.OctahedronGeometry(1).scale(1, 0.55, 1)
 
-    const u = this.uTime
-    const boden = { uniforms: { uTime: u, ...this.maske } }
+    const u = { uTime: this.uTime, uDeck: this.uDeck }
+    const boden = { uniforms: { ...u, ...this.maske } }
     const mDecal = shader(GROUND_V, DECAL_F, u, true, boden)
     const mBill = shader(BILL_V, BILL_F, u)
     const mBall = shader(BALL_V, BALL_F, u, false, { side: THREE.FrontSide })
@@ -1171,9 +1183,10 @@ export class Vfx {
     this.fieldB = mk(flat, 160, shader(GROUND_V, FIELD_F, u, true, boden), 1)
     this.decal = mk(flat, 160, mDecal, 3)
     this.decalS = mk(flat, 16, mDecal, 3)
-    const mTele = shader(GROUND_V, TELE_F, u, true, boden)
-    this.teleB = mk(flat, 128, mTele, 5)
-    this.teleTop = mk(flat, 128, mTele, 17)
+    const tele = (nurRand: number, extra: THREE.ShaderMaterialParameters = {}) =>
+      shader(GROUND_V, TELE_F, u, true, { uniforms: { ...u, uNurRand: { value: nurRand }, ...this.maske }, ...extra })
+    this.teleB = mk(flat, 128, tele(0), 5)
+    this.teleTop = mk(flat, 128, tele(1, { depthTest: false }), 20)     // gegnerische Ränder immer obenauf
     this.spikeS = mk(gem, 500, mSpike, 7)
     this.spike = mk(gem, 160, mSpike, 7)
     this.pillarS = mk(cyl, 24, mPillar, 9)
@@ -1193,7 +1206,7 @@ export class Vfx {
     for (const kind of PICK_KINDS) {
       const def = PICKS[kind], geo = def.geo()
       const mat = (outline: number) => new THREE.ShaderMaterial({
-        uniforms: { uCol: { value: def.pal.haupt }, uKern: { value: def.pal.kern }, uTime: u, uOutline: { value: outline } },
+        uniforms: { uCol: { value: def.pal.haupt }, uKern: { value: def.pal.kern }, uTime: this.uTime, uOutline: { value: outline } },
         vertexShader: PICK_V, fragmentShader: PICK_F, vertexColors: true, side: outline ? THREE.BackSide : THREE.FrontSide,
       })
       const mesh = new THREE.InstancedMesh(geo, mat(0), PICK_MAX)
@@ -1238,6 +1251,8 @@ export class Vfx {
     for (const p of this.picks) { p.mesh.count = p.out.count = 0; p.mesh.visible = p.out.visible = false }
     this.meteors.length = 0
     this.exits.length = 0
+    this.last = this.lastFlaechen = 0
+    this.uDeck.value = 1
   }
 
   // ------------------------------------------------------------ Partikel-Helfer
@@ -1295,7 +1310,7 @@ export class Vfx {
     p.emit()
   }
 
-  private light(x: number, y: number, z: number, c: Pal, intensity: number, dur: number): void { this.onLight?.(x, y, z, c.hex, intensity, dur) }
+  private light(x: number, y: number, z: number, c: Pal, intensity: number, dur: number): void { this.onLight?.(x, y, z, c.hex, intensity * this.uDeck.value, dur) }
 
   private ringFx(x: number, z: number, r: number, c: Pal, dur: number, delay = 0, y = 0.07, alpha = 1): void {
     this.decal.spawn(dur, delay, x, y, z, Math.random() * TAU, r * 1.3, r * 1.3, 0, 0, 0, 0, c, alpha)
@@ -1635,7 +1650,7 @@ export class Vfx {
   private swing(weapon: WeaponId, x: number, z: number, dir: number, arc: number, r: number, step: number): void {
     const sign = step % 2 ? -1 : 1
     this.weapon = weapon
-    const c = WAFFE[weapon]
+    const c = WIRBEL[weapon]
     switch (weapon) {
       case 'startklinge': {
         const finisher = step % 3 === 2
@@ -1749,6 +1764,8 @@ export class Vfx {
 
   private explosion(x: number, z: number, r: number, element: Element, big: 0 | 1 | 2 | 3): void {
     const c = EC[element]
+    this.last = Math.min(20, this.last + 0.25 + big * 0.5)
+    const voll = this.last > 3 && big < 3     // schon viel los: Ring und Funken reichen
     this.onPush?.(x, z, r * 1.8, 0.35 + big * 0.35)
     if (big === 0) {
       this.flash(x, 0.9, z, r * 0.9, c, 0.22)
@@ -1770,10 +1787,10 @@ export class Vfx {
     }
     this.ringFx(x, z, r * 1.08, c, 0.4 + big * 0.1, 0, 0.07, big === 3 ? 0.6 : 1)
     this.decal.spawn(big === 3 ? 0.1 : 0.35, 0, x, 0.085, z, 0, r * 2.2, r * 2.2, 3, 0, 0, 0, c, 0.45)
-    this.flash(x, h, z, r * (big === 3 ? 0.75 : 1.15), c, big === 3 ? 0.1 : 0.24 + big * 0.06)
+    if (!voll) this.flash(x, h, z, r * (big === 3 ? 0.75 : 1.15), c, big === 3 ? 0.1 : 0.24 + big * 0.06)
     this.sparks(x, h * 0.8, z, 8 + big * 12, r * 2.5, r * 6, c.kern, c.haupt, 0.4 + big * 0.12, 0.45 + big * 0.1, 0.55)
 
-    if (element === 'feuer' || element === 'blitz' || element === 'stein') {
+    if (!voll && (element === 'feuer' || element === 'blitz' || element === 'stein')) {
       this.ball.spawn(big === 3 ? 0.45 : 0.34 + big * 0.14, 0, x, h * 0.9, z, 0, r * (big === 3 ? 0.45 : 0.62), 0.85, 0, 0, 0, 0, c, big === 3 ? 0.6 : 1)
       const lappen = big >= 2 ? 4 + big : big
       for (let i = 0; i < lappen; i++) {
@@ -1825,7 +1842,7 @@ export class Vfx {
         this.chunks(x, 0.5, z, 10 + big * 8, 4 + r * 1.8, TILE.stein, STEIN, 0.35 + big * 0.12, 1.4)
         break
     }
-    if (big >= 2) {
+    if (big >= 2 && !voll) {
       this.ringFx(x, z, r * 1.45, c, 0.55, 0.09, 0.075, big === 3 ? 0.45 : 0.85)
       this.decal.spawn(1.8, 0, x, 0.042, z, rnd(0, TAU), r * 1.15, r * 1.15, 5, 0, 0, 0, c)
       this.cross(x, h + 0.3, z, r * 1.4, c, big === 3 ? 0.1 : 0.3)
@@ -1958,6 +1975,9 @@ export class Vfx {
   }
 
   private syncFields(fields: Field[], dt: number): void {
+    let flaechen = 0
+    for (let i = 0; i < fields.length; i++) { const k = fields[i].kind; if (k === 'feuer' || k === 'lava' || k === 'schlund') flaechen += (fields[i].r * fields[i].r) / 25 }
+    this.lastFlaechen = Math.min(8, flaechen)
     const order = this.fieldOrder
     order.length = 0
     for (let layer = 0; layer <= 4; layer++) for (let i = 0; i < fields.length; i++) if (FIELD_LAYER[fields[i].kind] === layer) order.push(fields[i])
@@ -1965,7 +1985,7 @@ export class Vfx {
     const rate = dt * this.dens
     for (let i = 0; i < order.length; i++) {
       const f = order[i]
-      const c = FIELD_PAL[f.kind]
+      const c = f.kind === 'klingensturm' ? WIRBEL.startklinge : FIELD_PAL[f.kind]
       const seed = hash(f.id)
       const rest = f.life - f.t
       const fade = Math.max(0, Math.min(1, f.t / 0.15, rest / 0.45))
@@ -2085,7 +2105,7 @@ export class Vfx {
       const y = (g.hostile ? 0.072 : 0.062) + (g.id % 5) * 0.0004
       const type = TELE_SHAPE[g.shape]
       const seed = hash(g.id)
-      const top = g.hostile ? fade * 0.4 : 0
+      const top = g.hostile ? fade * 0.9 : 0
       if (g.shape === 'linie') {
         const dx = g.x2 - g.x, dz = g.z2 - g.z, half = Math.hypot(dx, dz) / 2, wh = Math.max(0.2, g.r / 2)
         const a = Math.atan2(dz, dx)
@@ -2221,6 +2241,9 @@ export class Vfx {
     this.t += dt
     this.uTime.value = this.t
     this.nDeath = this.nHit = 0
+    this.last *= Math.exp(-dt * 2.5)
+    this.uDeck.value = Math.max(0.24, 1 / (1 + 0.35 * Math.max(0, this.last + this.lastFlaechen - 1)))
+    this.particles.setDeck(0.2 + 0.8 * this.uDeck.value)
 
     for (let i = this.meteors.length - 1; i >= 0; i--) {
       const m = this.meteors[i]

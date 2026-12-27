@@ -9,9 +9,11 @@ export type Project = (x: number, y: number, z: number, out: { x: number; y: num
 
 const POOL = 160
 const SUMME_ZEIT = 0.25
-const KLEIN_MAX = 15, KRIT_MAX = 7
+const KLEIN_MAX = 8, GROSS_MAX = 4
+/** rote Zacken nur ab diesem Anteil der größten Zahl der letzten 3 s */
+const GROSS_AB = 0.6
 /** Treffer im selben Moment so nah beieinander werden eine Summe (Meter) */
-const BUENDEL_ZEIT = 0.18, BUENDEL_R = 1.8
+const BUENDEL_ZEIT = 0.25, BUENDEL_R = 2.5
 /** Freiraum um den Helden (Meter) */
 const FREI_R = 1.5
 const FONT = '"Segoe UI", "Arial Black", "Trebuchet MS", system-ui, sans-serif'
@@ -27,6 +29,9 @@ interface Zahl {
   crit: boolean
   element: Element
   alter: number
+  /** Zeit seit Entstehen (alter wird beim Wachsen zurückgesetzt) */
+  seit: number
+  gross: boolean
   seitAdd: number
   dx: number
   neu: boolean
@@ -112,11 +117,17 @@ export class Overlay {
   private readonly h1 = { x: 0, y: 0, visible: false }
   private breite = 0
   private hoehe = 0
+  private readonly boxen = new Float32Array(32 * 4)
+  private nBox = 0
+  private readonly sorte: Zahl[] = []
+  private readonly groesste = [0, 0, 0]
+  private fach = 0
+  private uhr = 0
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!
     for (let i = 0; i < POOL; i++) {
-      this.zahlen.push({ an: false, id: 0, x: 0, y: 0, z: 0, wert: 0, crit: false, element: 'klinge', alter: 0, seitAdd: 0, dx: 0, neu: false, bild: leinwand() })
+      this.zahlen.push({ an: false, id: 0, x: 0, y: 0, z: 0, wert: 0, crit: false, element: 'klinge', alter: 0, seit: 0, gross: false, seitAdd: 0, dx: 0, neu: false, bild: leinwand() })
     }
   }
 
@@ -133,6 +144,7 @@ export class Overlay {
   clear(): void {
     for (const z of this.zahlen) z.an = false
     this.proZiel.clear()
+    this.groesste.fill(0)
     this.kombo.t = this.kette.t = this.scharf.t = 99
     this.kette.n = 0
     this.weh = 0
@@ -156,15 +168,15 @@ export class Overlay {
           z.neu = true
           break
         }
-        // Obergrenze: die kleinste weicht nur einer größeren oder einem Krit
+        // Obergrenze: die kleinste weicht nur einer deutlich größeren
         let n = 0, klein = -1
         for (let j = 0; j < POOL; j++) {
           const z = this.zahlen[j]
-          if (!z.an || z.crit !== ev.crit) continue
+          if (!z.an) continue
           n++
           if (klein < 0 || z.wert < this.zahlen[klein].wert) klein = j
         }
-        if (n >= (ev.crit ? KRIT_MAX : KLEIN_MAX)) {
+        if (n >= KLEIN_MAX + GROSS_MAX) {
           const z = this.zahlen[klein]
           if (ev.dmg <= z.wert * 1.3) break
           if (this.proZiel.get(z.id) === klein) this.proZiel.delete(z.id)
@@ -178,6 +190,7 @@ export class Overlay {
         z.wert = ev.dmg
         z.crit = ev.crit
         z.alter = 0
+        z.seit = 0
         z.seitAdd = 0
         z.dx = (Math.random() - 0.5) * 34
         z.x = ev.x; z.y = ev.y + 1.7; z.z = ev.z
@@ -212,7 +225,7 @@ export class Overlay {
   private nah(x: number, z: number, r: number): number {
     for (let i = 0; i < POOL; i++) {
       const q = this.zahlen[i]
-      if (q.an && q.alter < BUENDEL_ZEIT && (q.x - x) ** 2 + (q.z - z) ** 2 < r * r) return i
+      if (q.an && q.seit < BUENDEL_ZEIT && (q.x - x) ** 2 + (q.z - z) ** 2 < r * r) return i
     }
     return -1
   }
@@ -277,45 +290,80 @@ export class Overlay {
       project(held.x + FREI_R, 1.1, held.z, h1)
       if (h0.visible) { hx = h0.x; hy = h0.y; hr = Math.abs(h1.x - h0.x) }
     }
-    const s = this.skala, ketteAn = this.kette.t <= 2.5 && this.kette.n >= 2
-    const ketteL = this.breite - 190 * s, ketteY = this.hoehe * 0.34 + 20 * s
-    // normale zuerst, Krits darüber
-    for (let pass = 0; pass < 2; pass++) {
-      for (let i = 0; i < POOL; i++) {
-        const z = this.zahlen[i]
-        if (!z.an || z.crit !== (pass === 1)) continue
-        z.alter += dt
-        z.seitAdd += dt
-        const dauer = z.crit ? 1.05 : 0.8
-        if (z.alter >= dauer) { z.an = false; if (this.proZiel.get(z.id) === i) this.proZiel.delete(z.id); continue }
-        if (z.neu) {
-          const groesse = Math.min(40, 13 + 4.6 * Math.log10(1 + z.wert)) * (z.crit ? 1.22 : 1) * this.skala
-          const farbe = ELEMENT_COLORS[z.element].css
-          schreibe(z.bild, formatZahl(z.wert), Math.round(groesse), this.dpr,
-            z.crit ? '#fffbe0' : '#ffffff', z.crit ? '#ffc400' : farbe, z.crit)
-          z.neu = false
-        }
-        project(z.x, z.y, z.z, p)
-        if (!p.visible) continue
-        const u = z.alter / dauer
-        const pop = z.alter < 0.14 ? 0.4 + 0.6 * easeBack(z.alter / 0.14) + (1 - z.alter / 0.14) * 0.5 : 1
-        const sc = pop * (u > 0.7 ? 1 - (u - 0.7) * 0.9 : 1)
-        const steig = (1 - (1 - u) * (1 - u)) * 34 * this.skala
-        g.globalAlpha = u > 0.72 ? (1 - u) / 0.28 : 1
-        let x = p.x + z.dx * u, y = p.y - steig
-        // aus dem Heldenkreis nach außen schieben (Zahlenbreite mitgerechnet)
-        const rx = hr + z.bild.w * 0.3, ry = hr * 0.85 + z.bild.h * 0.25
-        const ex = (x - hx) / rx, ey = (y - hy) / ry, e = Math.hypot(ex, ey)
-        if (e < 1) {
-          if (e < 0.05) y = hy - ry
-          else { x = hx + (ex / e) * rx; y = hy + (ey / e) * ry }
-        }
-        // nicht in den Kettenzähler rechts
-        if (ketteAn && x + z.bild.w / 2 > ketteL && Math.abs(y - ketteY) < 80 * s) x = ketteL - z.bild.w / 2
-        this.blit(z.bild, x, y, sc, z.crit ? (z.dx > 0 ? 0.13 : -0.13) : 0)
+    const s = this.skala
+    // belegte Flächen: Held, Kettenzähler, Kombo-Name
+    this.nBox = 0
+    this.belege(hx, hy, hr * 2, hr * 1.7)
+    // Anzeigen oben (Aufgabe/Boss-Leiste, Etage) und unten (Leben, Fähigkeiten)
+    this.belege(this.breite / 2, 45 * s, 640 * s, 105 * s)
+    this.belege(110 * s, 100 * s, 210 * s, 190 * s)
+    this.belege(this.breite / 2, this.hoehe - 80 * s, 500 * s, 190 * s)
+    if (this.kette.t <= 2.5 && this.kette.n >= 2) this.belege(this.breite - 95 * s, this.hoehe * 0.34 + 20 * s, 200 * s, 150 * s)
+    if (this.kombo.t <= 1.7) this.belege(this.breite / 2, this.hoehe * 0.17 + 14 * s, this.kombo.titel.w, 130 * s)
+
+    // altern, Größte der letzten 3 s merken (je Sekunde ein Fach)
+    this.uhr += dt
+    const fach = Math.floor(this.uhr) % 3
+    if (fach !== this.fach) { this.fach = fach; this.groesste[fach] = 0 }
+    const sorte = this.sorte
+    sorte.length = 0
+    for (let i = 0; i < POOL; i++) {
+      const z = this.zahlen[i]
+      if (!z.an) continue
+      z.alter += dt; z.seit += dt; z.seitAdd += dt
+      if (z.alter >= (z.gross ? 1.0 : 0.75)) { z.an = false; if (this.proZiel.get(z.id) === i) this.proZiel.delete(z.id); continue }
+      this.groesste[fach] = Math.max(this.groesste[fach], z.wert)
+      // nach Wert absteigend einsortieren (höchstens ein Dutzend)
+      let j = sorte.length
+      while (j > 0 && sorte[j - 1].wert < z.wert) { sorte[j] = sorte[j - 1]; j-- }
+      sorte[j] = z
+    }
+    const max = Math.max(this.groesste[0], this.groesste[1], this.groesste[2])
+
+    let gross = 0, klein = 0
+    for (let i = 0; i < sorte.length; i++) {
+      const z = sorte[i]
+      const istGross = z.wert > max * GROSS_AB && gross < GROSS_MAX
+      if (!istGross && klein >= KLEIN_MAX) continue
+      if (z.neu || istGross !== z.gross) {
+        z.gross = istGross
+        const groesse = istGross ? Math.min(34, 17 + 3 * Math.log10(1 + z.wert)) * s : Math.min(22, 12 + 1.8 * Math.log10(1 + z.wert)) * s
+        schreibe(z.bild, formatZahl(z.wert), Math.round(groesse), this.dpr,
+          z.crit || istGross ? '#fffbe0' : '#ffffff', z.crit || istGross ? '#ffc400' : ELEMENT_COLORS[z.element].css, istGross)
+        z.neu = false
       }
+      project(z.x, z.y, z.z, p)
+      if (!p.visible) continue
+      const u = z.alter / (istGross ? 1.0 : 0.75)
+      const pop = z.alter < 0.14 ? 0.6 + 0.4 * easeBack(z.alter / 0.14) : 1
+      // Platz suchen: erst an Ort und Stelle, dann darüber, darunter, seitlich
+      const bw = z.bild.w * 0.86, bh = z.bild.h * (istGross ? 0.8 : 0.68)
+      const bx = p.x + z.dx * u, by = p.y - (1 - (1 - u) * (1 - u)) * 26 * s
+      let x = bx, y = by, frei = false
+      for (let v = 0; v < 5 && !frei; v++) {
+        x = bx + (v === 3 ? -bw : v === 4 ? bw : 0)
+        y = by + (v === 1 ? -bh : v === 2 ? bh : 0)
+        frei = !this.belegt(x, y, bw, bh)
+      }
+      if (!frei) continue
+      this.belege(x, y, bw, bh)
+      if (istGross) gross++
+      else klein++
+      g.globalAlpha = u > 0.72 ? (1 - u) / 0.28 : 1
+      this.blit(z.bild, x, y, pop, istGross ? (z.dx > 0 ? 0.08 : -0.08) : 0)
     }
     g.globalAlpha = 1
+  }
+
+  private belege(x: number, y: number, w: number, h: number): void {
+    const b = this.boxen, i = this.nBox++ * 4
+    b[i] = x; b[i + 1] = y; b[i + 2] = w; b[i + 3] = h
+  }
+
+  private belegt(x: number, y: number, w: number, h: number): boolean {
+    const b = this.boxen
+    for (let i = 0; i < this.nBox * 4; i += 4) if (Math.abs(x - b[i]) * 2 < w + b[i + 2] && Math.abs(y - b[i + 1]) * 2 < h + b[i + 3]) return true
+    return false
   }
 
   private drawKombo(dt: number, w: number, h: number): void {

@@ -265,11 +265,11 @@ void main() {
 }`
 
 const FRAG = /* glsl */ `
-uniform sampler2D uMap;
+uniform sampler2D uMap; uniform float uDeck;
 varying vec2 vUv; varying vec4 vCol; varying float vAdd;
 void main() {
   vec4 t = texture2D(uMap, vUv);
-  float a = t.a * vCol.a;
+  float a = t.a * vCol.a * uDeck;
   if (a < 0.004) discard;
   float hell = max(vCol.r, max(vCol.g, vCol.b));
   vec3 col = mix(vCol.rgb * t.r, vec3(max(hell, 1.0) * 1.25), t.g * 0.75 * step(0.5, hell));
@@ -300,7 +300,7 @@ export class Particles {
 
   constructor(quality: Quality) {
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uMap: { value: drawAtlas() } },
+      uniforms: { uTime: { value: 0 }, uMap: { value: drawAtlas() }, uDeck: { value: 1 } },
       vertexShader: VERT, fragmentShader: FRAG,
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -376,6 +376,8 @@ export class Particles {
     this.from = this.head
     this.fresh = 0
   }
+
+  setDeck(v: number): void { this.mat.uniforms.uDeck.value = v }
 
   clear(): void {
     this.head = this.used = this.from = this.fresh = 0

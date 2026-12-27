@@ -1,6 +1,7 @@
 // Der Held: Gelenkpuppe aus Toon-Teilen mit Umriss, prozedural animiert, mit physikalisch
 // nachziehendem Leuchtschal. Modell schaut nach +z, seine rechte Hand liegt bei -x.
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { GearId, Hero, WeaponId } from '../sim/types'
 import { ball, hoop, lathe, merge, part, slab, spike, tube, type V3 } from './geo'
 import { makeToon, toonMesh, type ToonSet } from './toon'
@@ -16,14 +17,20 @@ const ease = (v: number) => { const t = clamp01(v); return t * t * (3 - 2 * t) }
 const back = (v: number) => { const t = clamp01(v) - 1; return 1 + t * t * (2.7 * t + 1.7) }
 // Helle Kontur über allem: erst die Figur als Maske an die Nahebene schreiben (ohne Farbe),
 // dann die etwas größere Hülle knapp dahinter. Sichtbar bleibt nur der Saum, auch über Effekten und Mauern.
+// Ein Mesh für die ganze Figur, Körperteile per Matrix uB[aBone] (aBone >= 64 = Glutriss beim Boss).
 const KONTUR_V = /* glsl */ `
-attribute vec3 aSmooth;
+attribute vec3 aSmooth; attribute float aBone;
+uniform mat4 uB[32];
 uniform float uW; uniform float uZ; uniform float uVor;
 void main() {
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  int b = int(aBone + 0.5);
+  vec3 q = position;
+  if (b >= 64) { b -= 64; q -= normal * 0.055; }
+  mat4 m = modelViewMatrix * uB[b];
+  vec4 mv = m * vec4(q, 1.0);
   vec4 p = projectionMatrix * mv;
   if (uW > 0.0) {
-    vec3 cn = mat3(projectionMatrix) * (mat3(modelViewMatrix) * aSmooth);
+    vec3 cn = mat3(projectionMatrix) * (mat3(m) * aSmooth);
     float asp = projectionMatrix[0][0] / projectionMatrix[1][1];
     vec2 d = vec2(cn.x / asp, cn.y);
     d /= max(length(d), 1e-5);
@@ -36,12 +43,26 @@ void main() {
   } else if (uZ != 0.0) p.z = uZ * p.w;
   gl_Position = p;
 }`
-const konturMat = (w: number, z: number, vor: number, farbe: number, deck: number, extra: THREE.ShaderMaterialParameters = {}) => new THREE.ShaderMaterial({
-  uniforms: { uW: { value: w }, uZ: { value: z }, uVor: { value: vor }, uC: { value: new THREE.Color(farbe) }, uA: { value: deck } },
-  vertexShader: KONTUR_V,
-  fragmentShader: 'uniform vec3 uC; uniform float uA; void main() { gl_FragColor = vec4(uC, uA);\n#include <colorspace_fragment>\n }',
-  transparent: true, depthWrite: false, ...extra,
-})
+export interface KonturPass { w: number; z: number; vor?: number; farbe: number; deck: number; ordnung: number; extra?: THREE.ShaderMaterialParameters }
+/** Masken-Durchgang für die Kontur: schreibt nur Tiefe */
+export const konturMaske = (z: number, ordnung: number): KonturPass =>
+  ({ w: 0, z, farbe: 0, deck: 1, ordnung, extra: { depthFunc: THREE.AlwaysDepth, depthWrite: true, colorWrite: false } })
+/** Hängt die Kontur-Durchgänge an parent. geo braucht position, normal, aSmooth, aBone; mats = je Knochen eine Matrix. */
+export function kontur(parent: THREE.Object3D, geo: THREE.BufferGeometry, mats: THREE.Matrix4[], passes: KonturPass[]): THREE.ShaderMaterial[] {
+  return passes.map(o => {
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uB: { value: mats }, uW: { value: o.w }, uZ: { value: o.z }, uVor: { value: o.vor ?? 0 }, uC: { value: new THREE.Color(o.farbe) }, uA: { value: o.deck } },
+      vertexShader: KONTUR_V,
+      fragmentShader: 'uniform vec3 uC; uniform float uA; void main() { gl_FragColor = vec4(uC, uA);\n#include <colorspace_fragment>\n }',
+      transparent: true, depthWrite: false, ...o.extra,
+    })
+    const mesh = new THREE.Mesh(geo, mat)
+    mesh.renderOrder = o.ordnung
+    mesh.frustumCulled = false
+    parent.add(mesh)
+    return mat
+  })
+}
 
 const both = (f: (s: 1 | -1) => THREE.BufferGeometry[]) => [...f(1), ...f(-1)]
 
@@ -341,13 +362,11 @@ export class HeroView {
   private flashT = 0; private flashDur = 0.001
   private flashColor = new THREE.Color()
   private lastHurt = 0
-  private kontur = [
-    // Schemen, wo etwas mehr als 1,2 m davor steht (Mauern)
-    konturMat(0, 0, 1.2, 0x70e8ff, 0.4, { depthFunc: THREE.GreaterDepth }),
-    konturMat(0, -0.998, 0, 0x000000, 1, { depthFunc: THREE.AlwaysDepth, depthWrite: true, colorWrite: false }),
-    konturMat(0.0036, -0.997, 0, 0xc8fbff, 0.8, { depthWrite: true }),
-    konturMat(0.0062, -0.996, 0, 0x0c0618, 0.6),   // dunkler Außensaum: auch auf grellem Weiß zu sehen
-  ]
+  private konturTeile: THREE.Mesh[] = []
+  private konturMats: THREE.Matrix4[] = []
+  private konturWurzel = new THREE.Group()
+  private konturGeo!: THREE.BufferGeometry
+  private konturShader: THREE.ShaderMaterial[] = []
 
   constructor(scene: THREE.Scene) {
     this.scene = scene
@@ -356,11 +375,6 @@ export class HeroView {
       const mesh = toonMesh(g, this.toon)
       mesh.position.set(x, y, z)
       parent.add(mesh)
-      for (let i = 0; i < 4; i++) {
-        const k = new THREE.Mesh(g, this.kontur[i])
-        k.renderOrder = 30 + i
-        mesh.add(k)
-      }
       return mesh
     }
     this.root.add(this.body)
@@ -408,6 +422,24 @@ export class HeroView {
     tail(tailGeo(0.1, 0.15, 0.56, 0.03), 0.11, -0.14, Math.PI - 0.15)
     tail(tailGeo(0.08, 0.11, 0.44), -0.21, 0.0, -Math.PI / 2)
     tail(tailGeo(0.08, 0.11, 0.44), 0.21, 0.0, Math.PI / 2)
+
+    this.root.traverse(o => { if (o instanceof THREE.Mesh && o.material === this.toon.mat) this.konturTeile.push(o) })
+    const teile = this.konturTeile.map((o, i) => {
+      const src = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, g = new THREE.BufferGeometry()
+      for (const n of ['position', 'normal', 'aSmooth']) g.setAttribute(n, src.getAttribute(n))
+      g.setAttribute('aBone', new THREE.BufferAttribute(new Float32Array(src.getAttribute('position').count).fill(i), 1))
+      this.konturMats.push(o.matrixWorld)
+      return g
+    })
+    this.konturGeo = mergeGeometries(teile)!
+    while (this.konturMats.length < 32) this.konturMats.push(new THREE.Matrix4())
+    this.konturShader = kontur(this.konturWurzel, this.konturGeo, this.konturMats, [
+      { w: 0, z: 0, vor: 1.2, farbe: 0x70e8ff, deck: 0.4, ordnung: 30, extra: { depthFunc: THREE.GreaterDepth } },   // Schemen hinter Mauern
+      konturMaske(-0.9995, 31),
+      { w: 0.0036, z: -0.9993, farbe: 0xc8fbff, deck: 0.8, ordnung: 32, extra: { depthWrite: true } },
+      { w: 0.0072, z: -0.9991, farbe: 0x0c0618, deck: 0.85, ordnung: 33 },   // dunkler Außensaum: auch auf grellem Weiß zu sehen
+    ])
+    scene.add(this.konturWurzel)
 
     const geos = weaponGeos()
     this.weapons = {} as Record<WeaponId, THREE.Mesh>
@@ -683,6 +715,8 @@ export class HeroView {
     for (const s of this.scarves) { this.scene.remove(s.mesh); s.dispose() }
     this.shadow.geometry.dispose(); (this.shadow.material as THREE.Material).dispose()
     this.toon.dispose()
-    for (const k of this.kontur) k.dispose()
+    for (const k of this.konturShader) k.dispose()
+    this.konturGeo.dispose()
+    this.scene.remove(this.konturWurzel)
   }
 }

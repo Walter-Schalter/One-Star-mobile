@@ -384,7 +384,13 @@ interface Batch {
   fx: THREE.InstancedBufferAttribute
   seed: THREE.InstancedBufferAttribute
   n: number
+  /** volle und vereinfachte Geometrie */
+  fein: THREE.BufferGeometry
+  grob: THREE.BufferGeometry
 }
+
+/** Ab so vielen Gegnern keine echten Schatten mehr bzw. grobe Modelle (zurück erst darunter: kein Flackern) */
+const SCHATTEN_AUS = 120, SCHATTEN_AN = 100, GROB_AN = 150, GROB_AUS = 130
 
 function dynAttr(items: number, max: number): THREE.InstancedBufferAttribute {
   const a = new THREE.InstancedBufferAttribute(new Float32Array(items * max), items)
@@ -423,6 +429,8 @@ export class EnemyViews {
   private auras: THREE.InstancedMesh
   private bubbles: THREE.InstancedMesh
   private fxTime = { value: 0 }
+  private schatten = true
+  private grob = false
   private nShadow = 0; private nElite = 0; private nBubble = 0
   // Zustandswechsel merken, damit Ausholen bei 0 beginnt
   private sId = new Int32Array(HASH_N).fill(-1)
@@ -436,17 +444,19 @@ export class EnemyViews {
       const [build, anim] = BUILD[k]
       setDetail(k === 'huscher' ? 0.62 : 0.7)
       const g = build()
+      setDetail(k === 'huscher' ? 0.3 : 0.4)
+      const grob = build()
       setDetail(1)
       const toon = makeToon({ instanced: true, key: k, anim })
       const a = dynAttr(4, MAX), fx = dynAttr(4, MAX), seed = dynAttr(1, MAX)
-      g.setAttribute('aAnim', a); g.setAttribute('aFx', fx); g.setAttribute('aSeed', seed)
+      for (const q of [g, grob]) { q.setAttribute('aAnim', a); q.setAttribute('aFx', fx); q.setAttribute('aSeed', seed) }
       const mesh = inst(g, toon.mat, MAX)
       mesh.castShadow = true; mesh.receiveShadow = true
       mesh.customDepthMaterial = toon.depth
       const outline = inst(g, toon.outline, MAX)
       outline.instanceMatrix = mesh.instanceMatrix
       scene.add(mesh, outline)
-      this.batches[k] = { mesh, outline, toon, anim: a, fx, seed, n: 0 }
+      this.batches[k] = { mesh, outline, toon, anim: a, fx, seed, n: 0, fein: g, grob }
     }
 
     // weiche Kontaktschatten
@@ -546,7 +556,7 @@ export class EnemyViews {
       if (this.sId[h] !== e.id || this.sState[h] !== st || this.sStart[h] > time) { this.sId[h] = e.id; this.sState[h] = st; this.sStart[h] = time }
       const a = b.anim.array as Float32Array, f = b.fx.array as Float32Array, o = i * 4
       a[o] = e.phase; a[o + 1] = st; a[o + 2] = time - this.sStart[h]; a[o + 3] = Math.min(1, Math.max(0, e.spawn))
-      f[o] = Math.min(1, Math.max(0, e.flash * 9)); f[o + 1] = e.frozen; f[o + 2] = e.burn; f[o + 3] = e.stun
+      f[o] = Math.min(e.elite ? 0.25 : 0.45, Math.max(0, e.flash * 4)); f[o + 1] = e.frozen; f[o + 2] = e.burn; f[o + 3] = e.stun
       ;(b.seed.array as Float32Array)[i] = (e.id * 2.39996) % 6.2832
 
       // Kontaktschatten schrumpft mit der Höhe, verschwindet über dem Abgrund
@@ -567,8 +577,14 @@ export class EnemyViews {
         place(this.bubbles, this.nBubble++, x, e.y + hh, z, 0, r * pop, Math.max(r, hh * 1.2) * pop)
       }
     }
+    let gesamt = 0
+    for (const k of KINDS) gesamt += this.batches[k].n
+    this.schatten = gesamt < (this.schatten ? SCHATTEN_AUS : SCHATTEN_AN)
+    this.grob = gesamt > (this.grob ? GROB_AUS : GROB_AN)
     for (const k of KINDS) {
       const b = this.batches[k]
+      b.mesh.castShadow = this.schatten
+      b.mesh.geometry = b.outline.geometry = this.grob ? b.grob : b.fein
       b.mesh.count = b.outline.count = b.n
       upload(b.mesh.instanceMatrix, b.n); upload(b.anim, b.n); upload(b.fx, b.n); upload(b.seed, b.n)
     }
@@ -581,7 +597,7 @@ export class EnemyViews {
   dispose(): void {
     const all = [...KINDS.map(k => this.batches[k].mesh), ...KINDS.map(k => this.batches[k].outline), this.shadows, this.crowns, this.crownOut, this.auras, this.bubbles]
     for (const m of all) { this.scene.remove(m); m.geometry.dispose(); m.dispose() }
-    for (const k of KINDS) this.batches[k].toon.dispose()
+    for (const k of KINDS) { const b = this.batches[k]; b.toon.dispose(); b.fein.dispose(); b.grob.dispose() }
     this.crownToon.dispose()
     for (const m of [this.shadows, this.auras, this.bubbles]) (m.material as THREE.Material).dispose()
   }
