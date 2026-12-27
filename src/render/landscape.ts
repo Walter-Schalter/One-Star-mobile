@@ -122,7 +122,7 @@ export function buildLandscape(
   const cx = (footprint.x0 + footprint.x1) / 2, cz = (footprint.z0 + footprint.z1) / 2
   // je Etage tiefer und dunstiger
   const baseY = -(46 + Math.min(floor, 16) * 4)
-  const amount = Math.min(0.5, 0.14 + floor * 0.022)
+  const amount = Math.min(0.42, 0.06 + floor * 0.022)
   const group = new THREE.Group()
   const material = () => new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG,
@@ -192,8 +192,8 @@ function shaft(f: { x0: number; z0: number; x1: number; z1: number }, baseY: num
   const top = -5, levels = Math.ceil((top - baseY) / 11)
   for (let level = 0; level < levels; level++) {
     const y1 = top - level * 11, y0 = y1 - 11
-    const inset = 5.5 - level * 0.35, pts = ring(inset), out = ring(inset - 0.9)
-    const fade = Math.min(0.85, level / levels + 0.1)
+    const inset = 8.5 - level * 0.3, pts = ring(inset), out = ring(inset - 0.9)
+    const fade = Math.min(0.8, (level / levels) * 0.9)
     for (let s = 0; s < 8; s++) {
       const [ax, az] = pts[s], [bx, bz] = pts[(s + 1) % 8]
       const len = Math.hypot(bx - ax, bz - az) || 1

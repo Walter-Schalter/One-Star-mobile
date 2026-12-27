@@ -90,7 +90,7 @@ float ab(float grenze, float x) { float w = fwidth(x) + 1e-4; return smoothstep(
 // Farbe + Deckung: a = Sichtbarkeit, deck 1 = gemalt, 0 = rein additiv
 void aus(vec3 col, float a, float deck) {
   if (a < 0.004) discard;
-  col *= min(1.0, 2.2 / max(max(col.r, col.g), max(col.b, 0.001)));   // Helligkeit deckeln, Farbton bleibt
+  col *= min(1.0, 1.9 / max(max(col.r, col.g), max(col.b, 0.001)));   // Helligkeit deckeln, Farbton bleibt
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -245,15 +245,15 @@ void main() {
     deck = 0.7;
   } else if (typ == 13) {  // Boss-Sog: gefährlicher Strudel, zieht nach innen
     float aussen = 1.0 - ab(1.0, d);
-    float s = sin(ang * 5.0 + log(d + 0.12) * 9.0 + t * 8.0);
-    float arm = ab(0.45, s);
-    col = mix(vec3(0.07, 0.0, 0.025), vC1.rgb * 1.3, arm);
-    a = aussen * (0.3 + 0.45 * arm) * (0.55 + 0.45 * smoothstep(0.1, 0.55, d));
+    float s = sin(ang * 4.0 + log(d + 0.12) * 14.0 + t * 8.0);
+    float arm = ab(0.2, s);
+    col = mix(vec3(0.05, 0.0, 0.018), vC1.rgb * 0.95, arm);
+    a = aussen * (0.5 + 0.3 * arm) * (0.55 + 0.45 * smoothstep(0.1, 0.55, d));
     // Pfeilspitzen wandern zur Mitte
     float w = abs(fract(ang * 14.0 / (2.0 * PI)) - 0.5);
-    float pfeil = 1.0 - ab(0.09, abs(fract(d * 3.0 + t * 1.4 - w * 0.7) - 0.5));
+    float pfeil = (1.0 - ab(0.07, abs(fract(d * 2.2 + t * 1.3 - w * 0.6) - 0.5))) * step(w, 0.26);
     pfeil *= aussen * ab(0.28, d) * (1.0 - ab(0.92, d));
-    col = mix(col, vC0.rgb * 1.5, pfeil); a = max(a, pfeil * 0.85);
+    col = mix(col, vC1.rgb * 1.7, pfeil); a = max(a, pfeil * 0.9);
     float rand = (1.0 - ab(1.0, d)) * ab(0.945, d);
     col = mix(col, vC1.rgb * 2.0, rand); a = max(a, rand);
     float kontur = ab(1.0, d) * (1.0 - ab(1.03, d));
@@ -334,10 +334,10 @@ void main() {
   if (typ == 0) {          // Schockring
     float zack = noise(vec2(ang * 9.0, seed)) * 0.6 + noise(vec2(ang * 23.0, seed + 3.0)) * 0.4;
     float vorn = raus * (1.0 + (zack - 0.5) * 0.1);
-    float breite = 0.34 * aus1 * aus1 + 0.025 + zack * zack * 0.2 * aus1;
+    float breite = (0.34 * aus1 * aus1 + 0.025 + zack * zack * 0.2 * aus1) * min(1.0, 7.0 / vS.x);
     float x = (vorn - d) / breite;   // 0 = Vorderkante, 1 = Hinterkante
     float band = ab(0.0, x) * (1.0 - ab(1.0, x));
-    col = mix(vC0.rgb * 2.0, vC1.rgb * 1.25, ab(0.25, x));
+    col = mix(vC0.rgb * 1.3, vC1.rgb * 1.2, ab(0.2, x));
     col = mix(col, vC2.rgb, ab(0.65, x));
     a = band * (1.0 - smoothstep(0.6, 1.0, u));
     float linie = (1.0 - smoothstep(0.0, 0.02, abs(d - vorn - 0.015)));
@@ -372,7 +372,7 @@ void main() {
     ring = max(ring, (1.0 - smoothstep(0.006, 0.022, abs(hex2 - 0.7))) * 0.9);
     ring = max(ring, zeichen * 0.85);
     float f = (1.0 - smoothstep(0.65, 1.0, u)) * auf;
-    col = mix(vC1.rgb * 1.6, vC0.rgb * 2.6, ring);
+    col = mix(vC1.rgb * 1.3, vC0.rgb * 1.6, ring);
     a = (ring + (1.0 - ab(0.98, r)) * 0.14) * f;
     deck = 0.6;
   } else if (typ == 3) {   // Lichtfleck
@@ -454,7 +454,7 @@ void main() {
     float e = d / (zacke * (0.35 + 0.65 * raus));
     float loch = smoothstep(0.25, 1.0, u) * 1.25 * (0.75 + 0.5 * noise(vec2(ang * 7.0, seed + 2.0)));
     float form = (1.0 - ab(1.0, e)) * ab(loch, e);
-    col = mix(vC0.rgb * 2.4, vC1.rgb * 1.3, ab(0.38, e + u * 0.4));
+    col = mix(vC0.rgb * 1.7, vC1.rgb * 1.3, ab(0.3, e + u * 0.4));
     col = mix(col, vC2.rgb * 1.0, ab(0.76, e + u * 0.25));
     a = form * (1.0 - smoothstep(0.75, 1.0, u));
     float halo = exp(-d * d * 4.0) * aus1 * aus1 * 0.7;
@@ -491,10 +491,10 @@ void main() {
     a = form * (0.25 + rand * 0.65) * zeilen * aus1; deck = 0.55;
   } else if (typ == 5) {   // Luftring
     float raus = 1.0 - aus1 * aus1 * aus1;
-    float x = (raus * 0.95 - d) / (0.2 * aus1 + 0.015);
+    float x = (raus * 0.95 - d) / ((0.2 * aus1 + 0.015) * min(1.0, 5.0 / vS.x));
     float band = ab(0.0, x) * (1.0 - ab(1.0, x));
-    col = mix(vC0.rgb * 3.0, vC1.rgb * 1.6, ab(0.4, x));
-    a = band * (1.0 - u * u); deck = 0.6;
+    col = mix(vC0.rgb * 1.3, vC1.rgb * 1.3, ab(0.3, x));
+    a = band * (1.0 - u * u) * 0.8; deck = 0.7;
   } else if (typ == 6) {   // Comic-Flamme, unten verankert
     float t = vP.x * 3.2 + seed;     // vP.x = Zeit
     float y = q.y * 0.5 + 0.5;
@@ -1080,6 +1080,7 @@ const FIELD_LAYER: Record<Field['kind'], number> = {
   loch: 0, lava: 1, eis: 1, feuer: 2, riss: 2, raumriss: 2, sog: 3, schlund: 3, klingensturm: 3, dampf: 3, nachbild: 3, heil: 3, gefahr: 4,
 }
 const TELE_SHAPE = { kreis: 0, linie: 1, kegel: 2, ring: 3 } as const
+const GOLD_ZAHM = pal(0xffc53d, 0xff9a10, 0x8a4400), FRAGMENT_ZAHM = pal(0x6fe8ff, 0x1fb4f0, 0x0a5a80)
 const HERO_TELE = pal(0xfff6d8, 0xffc560, 0x5a3000)
 
 const DENSITY: Record<Quality, number> = { niedrig: 0.45, mittel: 0.75, hoch: 1 }
@@ -1409,12 +1410,12 @@ export class Vfx {
         const def = COMBOS[ev.id]
         const a = EC[def.elements[0]], b = EC[def.elements[1]]
         const k = 1 + Math.min(1, ev.n / 30)
-        this.flash(ev.x, 1.4, ev.z, 4 * k, a, 0.45)
-        this.flash(ev.x, 1.5, ev.z, 2.8 * k, b, 0.4, 0.07)
-        this.cross(ev.x, 1.6, ev.z, 8 * k, b, 0.5)
+        this.flash(ev.x, 1.4, ev.z, 2.2 * k, a, 0.25)
+        this.flash(ev.x, 1.5, ev.z, 1.6 * k, b, 0.2, 0.07)
+        this.cross(ev.x, 1.6, ev.z, 5 * k, b, 0.22)
         this.ringFx(ev.x, ev.z, 5 * k, a, 0.6)
         this.ringFx(ev.x, ev.z, 3.8 * k, b, 0.6, 0.1, 0.08)
-        this.burst.spawn(0.5, 0.04, ev.x, 1.4, ev.z, 0, 5 * k, 5 * k, 5, 0, 0, 0, b)
+        this.burst.spawn(0.5, 0.04, ev.x, 1.4, ev.z, 0, 5 * k, 5 * k, 5, 0, 0, 0, b, 0.4)
         this.sparks(ev.x, 1.2, ev.z, 36, 8, 20, a.kern, a.haupt, 0.55, 0.55, 0.6)
         this.sparks(ev.x, 1.2, ev.z, 36, 6, 16, b.kern, b.haupt, 0.55, 0.65, 0.7)
         this.vortex(ev.x, 0.8, ev.z, 24, 4 * k, b, 9, 0.6, 0.45)
@@ -1688,11 +1689,11 @@ export class Vfx {
     const { x, z, tx, tz } = ev
     const dir = Math.atan2(tz - z, tx - x)
     const ult = ev.skill === 'sonnensturz' || ev.skill === 'sternenschlund' || ev.skill === 'himmelsschnitt'
-    this.decal.spawn(ult ? 1.3 : 0.5, 0, x, 0.055, z, dir, ult ? 3.4 : 1.7, ult ? 3.4 : 1.7, 2, 0, 0, 0, c, ult ? 1 : 0.8)
+    this.decal.spawn(ult ? 1.3 : 0.5, 0, x, 0.055, z, dir, ult ? 3.4 : 1.7, ult ? 3.4 : 1.7, 2, 0, 0, 0, c, ult ? 0.7 : 0.6)
     this.light(x, 1.5, z, c, ult ? 4 : 1.6, ult ? 0.8 : 0.25)
     const hx = x + Math.cos(dir) * 0.9, hz = z + Math.sin(dir) * 0.9
     if (ult) {
-      this.pillar.spawn(0.6, 0, x, 0, z, 0, 0.8, 8, 0, 0, 0, 0, c, 0.35)
+      this.pillar.spawn(0.6, 0, x, 0, z, 0, 0.8, 8, 0, 0, 0, 0, c, 0.2)
       this.cross(x, 3.3, z, 3, c, 0.3)
       this.vortex(x, 0.3, z, 40, 4.5, c, 8, 0.7, 0.45)
       this.sparks(x, 0.3, z, 24, 1, 4, c.kern, c.haupt, 0.4, 0.9, 3, 0)
@@ -1767,17 +1768,17 @@ export class Vfx {
     } else {
       this.smoke(x, 0.3, z, 3 + big * 3, r, r * 0.45, element === 'frost' ? c.kern : TUSCHE, 0.7, 0.8, 0.1, element === 'frost' ? 0.55 : 0.7)
     }
-    this.ringFx(x, z, r * 1.08, c, 0.4 + big * 0.1)
+    this.ringFx(x, z, r * 1.08, c, 0.4 + big * 0.1, 0, 0.07, big === 3 ? 0.6 : 1)
     this.decal.spawn(big === 3 ? 0.1 : 0.35, 0, x, 0.085, z, 0, r * 2.2, r * 2.2, 3, 0, 0, 0, c, 0.45)
     this.flash(x, h, z, r * (big === 3 ? 0.75 : 1.15), c, big === 3 ? 0.1 : 0.24 + big * 0.06)
     this.sparks(x, h * 0.8, z, 8 + big * 12, r * 2.5, r * 6, c.kern, c.haupt, 0.4 + big * 0.12, 0.45 + big * 0.1, 0.55)
 
     if (element === 'feuer' || element === 'blitz' || element === 'stein') {
-      this.ball.spawn(big === 3 ? 0.45 : 0.34 + big * 0.14, 0, x, h * 0.9, z, 0, r * (big === 3 ? 0.45 : 0.62), 0.85, 0, 0, 0, 0, c, big === 3 ? 0.7 : 1)
+      this.ball.spawn(big === 3 ? 0.45 : 0.34 + big * 0.14, 0, x, h * 0.9, z, 0, r * (big === 3 ? 0.45 : 0.62), 0.85, 0, 0, 0, 0, c, big === 3 ? 0.6 : 1)
       const lappen = big >= 2 ? 4 + big : big
       for (let i = 0; i < lappen; i++) {
         const a = (i / lappen) * TAU + rnd(-0.4, 0.4), d = r * rnd(0.45, 0.72)
-        this.ball.spawn(0.3 + big * 0.1 + rnd(0, 0.12), 0.04 + i * 0.015, x + Math.cos(a) * d, rnd(0.4, h * 1.2), z + Math.sin(a) * d, 0, r * rnd(0.24, 0.36) * (big === 3 ? 0.7 : 1), 0.9, 0, 0, 0, 0, c, big === 3 ? 0.75 : 1)
+        this.ball.spawn(0.3 + big * 0.1 + rnd(0, 0.12), 0.04 + i * 0.015, x + Math.cos(a) * d, rnd(0.4, h * 1.2), z + Math.sin(a) * d, 0, r * rnd(0.24, 0.36) * (big === 3 ? 0.7 : 1), 0.9, 0, 0, 0, 0, c, big === 3 ? 0.55 : 1)
       }
     }
     switch (element) {
@@ -1786,7 +1787,7 @@ export class Vfx {
         for (let i = this.count(8 + big * 10); i > 0; i--) {
           const s = p.reset(), a = Math.random() * TAU, v = r * rnd(1.2, 3.6)
           s.x = x; s.y = h * 0.7; s.z = z; s.vx = Math.cos(a) * v; s.vz = Math.sin(a) * v; s.vy = rnd(0, 3) + big
-          s.drag = 4.5; s.life = rnd(0.28, 0.6) + big * 0.06; s.s0 = r * rnd(0.22, 0.42); s.s1 = 0.1
+          s.drag = 4.5; s.life = rnd(0.28, 0.6) + big * 0.06; s.s0 = Math.min(r, 4.5) * rnd(0.22, 0.42); s.s1 = 0.1
           s.c0 = c.haupt; s.i0 = 2.4; s.c1 = c.rand; s.i1 = 1.2; s.tile = TILE.flamme; s.add = 0.25
           s.rot = Math.PI / 2 - a * 0.25 - 1.2; s.spin = rnd(-2, 2)
           p.emit()
@@ -1825,21 +1826,21 @@ export class Vfx {
         break
     }
     if (big >= 2) {
-      this.ringFx(x, z, r * 1.45, c, 0.55, 0.09, 0.075, 0.85)
+      this.ringFx(x, z, r * 1.45, c, 0.55, 0.09, 0.075, big === 3 ? 0.45 : 0.85)
       this.decal.spawn(1.8, 0, x, 0.042, z, rnd(0, TAU), r * 1.15, r * 1.15, 5, 0, 0, 0, c)
       this.cross(x, h + 0.3, z, r * 1.4, c, big === 3 ? 0.1 : 0.3)
     }
     if (big === 3) {
       this.onImpulse?.(0.8)
-      this.pillar.spawn(0.8, 0, x, 0, z, 0, r * 0.24, 26, 0, 0, 0, 0, c, 0.6)
-      this.pillar.spawn(0.45, 0.05, x, 0, z, 0, r * 0.6, 7, 0, 0, 0, 0, c, 0.3)
-      this.ringFx(x, z, r * 2.1, c, 0.9, 0.2, 0.08)
-      this.burst.spawn(0.6, 0.08, x, 1.6, z, 0, r * 2.2, r * 2.2, 5, 0, 0, 0, c)
+      this.pillar.spawn(0.8, 0, x, 0, z, 0, r * 0.2, 26, 0, 0, 0, 0, c, 0.4)
+      this.pillar.spawn(0.45, 0.05, x, 0, z, 0, r * 0.6, 7, 0, 0, 0, 0, c, 0.18)
+      this.ringFx(x, z, r * 2.1, c, 0.9, 0.2, 0.08, 0.4)
+      this.burst.spawn(0.6, 0.08, x, 1.6, z, 0, r * 2.2, r * 2.2, 5, 0, 0, 0, c, 0.45)
       this.glow(x, h, z, r * 1.2, c, 0.4, 0, 0.18)
       for (let i = 0; i < 9; i++) {
         const a = (i / 9) * TAU + rnd(-0.3, 0.3), d = r * rnd(0.8, 1.2)
         const bx = x + Math.cos(a) * d, bz = z + Math.sin(a) * d
-        this.flash(bx, rnd(0.4, 1.6), bz, r * 0.26, c, 0.34, rnd(0.16, 0.45))
+        this.flash(bx, rnd(0.4, 1.6), bz, r * 0.2, c, 0.25, rnd(0.16, 0.45))
         this.smoke(bx, 0.3, bz, 1, 1.2, r * 0.25, RAUCH, 1, 1.4, 0.35, 0.5)
       }
       this.sparks(x, 1, z, 90, r, r * 3.5, c.kern, c.haupt, 0.5, 1.3, 1.4, 12)
@@ -2151,8 +2152,8 @@ export class Vfx {
         if (tw < 0.3) this.billS.put(x + 0.2, y + 0.3, z, 0, 0.55, 0.55, 2, 0, tw / 0.3, 0, 0, 0, def.pal, 0.9)
         if (q.kind === 'fragment' || q.kind === 'truhe') {
           // neue Fähigkeit: hohe Säule und pulsierender Ring, weithin sichtbar
-          const c = q.kind === 'truhe' ? GOLD : def.pal
-          this.pillarS.put(x, 0, z, 0, 0.7, 13, 0, 0.3, 0.2, 0, 0, 0, c, 0.75)
+          const c = q.kind === 'truhe' ? GOLD_ZAHM : FRAGMENT_ZAHM
+          this.pillarS.put(x, 0, z, 0, 0.6, 13, 0, 0.3, 0.2, 0, 0, 0, c, 0.7)
           this.pillarS.put(x, 0, z, 0, 0.2, 16, 0, 0.7, 0.2, 0, 0, 0, c, 1)
           const R = 1.5 + Math.sin(time * 4) * 0.15
           this.fieldB.put(x, 0.066, z, 0, R * 1.3, R * 1.3, 11, 0.3, time, 1, R, 0, c)

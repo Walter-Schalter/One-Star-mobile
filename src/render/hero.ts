@@ -345,7 +345,8 @@ export class HeroView {
     // Schemen, wo etwas mehr als 1,2 m davor steht (Mauern)
     konturMat(0, 0, 1.2, 0x70e8ff, 0.4, { depthFunc: THREE.GreaterDepth }),
     konturMat(0, -0.998, 0, 0x000000, 1, { depthFunc: THREE.AlwaysDepth, depthWrite: true, colorWrite: false }),
-    konturMat(0.0036, -0.997, 0, 0xc8fbff, 0.75),
+    konturMat(0.0036, -0.997, 0, 0xc8fbff, 0.8, { depthWrite: true }),
+    konturMat(0.0062, -0.996, 0, 0x0c0618, 0.6),   // dunkler Außensaum: auch auf grellem Weiß zu sehen
   ]
 
   constructor(scene: THREE.Scene) {
@@ -355,7 +356,7 @@ export class HeroView {
       const mesh = toonMesh(g, this.toon)
       mesh.position.set(x, y, z)
       parent.add(mesh)
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 4; i++) {
         const k = new THREE.Mesh(g, this.kontur[i])
         k.renderOrder = 30 + i
         mesh.add(k)

@@ -62,7 +62,7 @@ const THEMES: Record<ThemeId, Theme> = {
     skyTop: 0x060818, skyHorizon: 0x26285c, skyLow: 0x10142e,
     cloudLit: 0x5464b0, cloudShade: 0x1a1e48, abyss: 0x0e1230,
     fog: 0x1e2450, fogNear: 36, fogFar: 110,
-    floor: 0xaaaac4, floorRough: 0.75, moss: 0x2c5c58, inlay: 0xc8a870,
+    floor: 0xc4c0d4, floorRough: 0.75, moss: 0x2c5c58, inlay: 0xc8a870,
     path: 0xd0c8d8, bed: 0x2c6458, plank: 0x8a5a58, mosaicA: 0x503878, mosaicB: 0x2c587c,
     bounce: 0x30508a, shafts: 0x6080ff, stars: 1,
     land: { low: 0x182448, mid: 0x223058, high: 0x2c2c50, peak: 0x8a9ad0, water: 0x5a78c0, sun: 0x8098e0, shade: 0x1c2050, haze: 0x0e1230, lights: 1.2 },
@@ -857,9 +857,9 @@ void main() {
   vec3 v = normalize(cameraPosition - vW);
   float fr = pow(1.0 - max(dot(n, v), 0.0), 3.0);
   vec3 refl = reflect(-v, n);
-  vec3 sky = uSky * (0.75 + 0.6 * smoothstep(-0.25, 0.3, sin(refl.x * 9.0 + refl.z * 6.0 + uTime * 0.4)));
-  vec3 c = mix(uDeep, sky, clamp(0.06 + fr * 2.0, 0.0, 0.8));
-  c += uSun * pow(max(dot(refl, normalize(uSunDir + vec3(0.0, 0.2, -1.2))), 0.0), 60.0) * 1.6;
+  vec3 sky = uSky * (0.85 + 0.3 * smoothstep(-0.25, 0.3, sin(refl.x * 9.0 + refl.z * 6.0 + uTime * 0.4)));
+  vec3 c = mix(uDeep, sky, clamp(0.18 + fr * 1.6, 0.0, 0.7));
+  c += uSun * pow(max(dot(refl, normalize(uSunDir + vec3(0.0, 0.2, -1.2))), 0.0), 60.0) * 0.5;
   gl_FragColor = vec4(c, 1.0);
 }`
 const BEAM_VERT = /* glsl */ `
@@ -1160,7 +1160,7 @@ void main() {
   vec2 p = vW.xz * uScale + vec2(uTime * 0.012, uTime * 0.004);
   float n = fbm(p + fbm(p * 1.7) * 0.8);
   float lit = clamp((n - fbm(p + vec2(-0.16, 0.08) + fbm(p * 1.7) * 0.8)) * 3.5 + 0.45, 0.0, 1.0);
-  float cloud = smoothstep(0.42, 0.62, n);
+  float cloud = smoothstep(0.52, 0.72, n);
   vec3 c = mix(uShade, uLit, lit);
   float far = smoothstep(30.0, 150.0, length(vW.xz - uCenter));
   gl_FragColor = vec4(mix(c, uFar, far), cloud * uSolid * (1.0 - far));
@@ -1418,7 +1418,7 @@ ${o.fade ? `if (uFocus.z > 0.0) {
   vec2 rel = wPos.xz - uFocusW.xy;
   float fw = dot(rel, uFocusW.zw), lat = abs(rel.x * uFocusW.w - rel.y * uFocusW.z);
   float k = smoothstep(0.2, 0.9, fw) * (1.0 - smoothstep(4.2, 5.6, fw)) * (1.0 - smoothstep(2.6, 4.2, lat));
-  ${o.fade === 'kappen' ? 'if (wPos.y > 0.95) wPos.y = 0.95 + (wPos.y - 0.95) * (1.0 - k * 0.975);' : 'vHide = k;'}
+  ${o.fade === 'kappen' ? 'if (wPos.y > 0.65) wPos.y = 0.65 + (wPos.y - 0.65) * (1.0 - k * 0.98);' : 'vHide = k;'}
 }` : ''}
 vEnvW = wPos.xyz;
 vec4 mvPosition = viewMatrix * wPos;
@@ -1673,7 +1673,7 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
     // Gemeinsames
     const eS = B(edgeStone(geoR), edge, false), eW = B(edgeWood(), woodLow, false), curbB = B(curb(geoR), stoneLow)
     const stumps = B(stump(geoR), stone), rubbles = B(rubble(geoR), stoneLow)
-    const hole = this.patch(createMaterial('moos', { color: 0x8a7468, polygonOffset: true, polygonOffsetFactor: -1 }), { world: 0.5 })
+    const hole = this.patch(createMaterial('stein', { color: 0x5c463e, polygonOffset: true, polygonOffsetFactor: -1 }), { world: 0.5 })
     const wrecks = [0, 1].map(() => {
       const k = wreck(geoR)
       return [B(k.earth, hole, false), B(k.slabs, stoneLow, false), B(k.stone, stoneLow), B(k.tiles, roofUv, false), B(k.beam, woodLow, false)]
@@ -2069,7 +2069,7 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
         const p = r()
         if (p < (night ? 0.22 : 0.14)) flowers.push(m)
         else if (!obs) tufts.push(m)
-        else if (p < 0.4) crystals.push(m)
+        else if (p < 0.28) crystals.push(m)
         else continue
         for (let d = 0; d < 4; d++) if (this.cellAt((c % w) + DX[d], Math.floor(c / w) + DZ[d]) === WALL) owner.set(m, (Math.floor(c / w) + DZ[d]) * w + (c % w) + DX[d])
       }
@@ -2183,8 +2183,8 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y)
       this.clouds.push(m); this.cloudMeshes.push(mesh)
       this.root.add(mesh)
     }
-    layer(-28, 0.75, 0.032, false)
-    layer(-13, 0.4, 0.06, true)
+    layer(-28, 0.7, 0.032, false)
+    layer(-13, 0.3, 0.06, true)
   }
 
   update(dt: number, time: number, focusX: number, focusZ: number, camera: THREE.Camera): void {

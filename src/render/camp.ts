@@ -335,7 +335,7 @@ void main() {
   float core = exp(-dot(p * vec2(4.2, 1.9), p * vec2(4.2, 1.9)));
   float wave = 0.75 + 0.25 * sin(vUv.y * 14.0 - uTime * 1.6 + sin(vUv.x * 11.0 + uTime) * 1.5);
   float swirl = pow(0.5 + 0.5 * sin(vUv.x * 23.0 + sin(vUv.y * 6.0 - uTime * 0.7) * 3.0), 6.0) * 0.5;
-  vec3 c = mix(vec3(0.16, 0.07, 0.34), vec3(1.5, 0.95, 0.55), core * wave);
+  vec3 c = mix(vec3(0.16, 0.07, 0.34), vec3(1.05, 0.68, 0.4), core * wave);
   c += vec3(0.5, 0.75, 1.6) * swirl * (1.0 - vUv.y) + vec3(0.6, 0.35, 0.2) * pow(1.0 - vUv.y, 3.0);
   gl_FragColor = vec4(c * (1.0 + uNear[1] * 0.45), 1.0);
 }`
@@ -1002,7 +1002,7 @@ function rim(b: Builder, sp: Spots, r: () => number, floor: (cx: number, cz: num
 /** Mosaik in der Mitte und Trittsteine zu den Stationen (alles ganz flach). */
 function paths(b: Builder, r: () => number): void {
   b.st = 0
-  const C = { x: 20, z: 17 }
+  const C = { x: 20, z: 16 }
   const disc = (rad: number, y: number, c: number, seg = 32) => b.add('stein', new THREE.CircleGeometry(rad, seg).rotateX(-Math.PI / 2), c, { p: [C.x, y, C.z] })
   disc(3.1, 0.008, STONE_D); disc(2.9, 0.012, STONE_L); disc(2.25, 0.016, 0x9a8290)
   b.add('metall', new THREE.RingGeometry(2.25, 2.34, 48).rotateX(-Math.PI / 2), GOLD, { p: [C.x, 0.02, C.z] })

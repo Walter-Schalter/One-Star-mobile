@@ -33,7 +33,7 @@ function sealBase(): THREE.BufferGeometry {
 /** Kristall um den Ursprung, 2 m hoch */
 function sealCrystal(): THREE.BufferGeometry {
   return merge([
-    part(lathe([[0, -0.95], [0.52, -0.25], [0.6, 0.15], [0.42, 0.6], [0, 1.05]], 6), { c: 0x1f9ec8, c2: 0xc8fff2, glow: 0.38, glow2: 0.75, flat: true }),
+    part(lathe([[0, -0.95], [0.52, -0.25], [0.6, 0.15], [0.42, 0.6], [0, 1.05]], 6), { c: 0x0f6ea8, c2: 0x8af0e0, glow: 0.2, glow2: 0.5, flat: true }),
     part(hoop(0.61, 0.06, 6), { c: GOLD, p: [0, 0.1, 0] }),
     part(spike(0.12, 0.34, 5), { c: GOLD, p: [0, 0.98, 0] }),
     ...[0, 1, 2].map((i) => part(spike(0.14, 0.45, 5), { c: 0x7ae8ff, glow: 0.6, p: [Math.cos(i * 2.1) * 0.5, -0.55, Math.sin(i * 2.1) * 0.5], r: [Math.sin(i * 2.1) * 0.6, 0, -Math.cos(i * 2.1) * 0.6] })),
@@ -161,7 +161,7 @@ void main() {
   float swirl = sin(a * 5.0 + r * 4.0 - uTime * 2.4) * 0.5 + sin(a * 3.0 - r * 7.0 + uTime * 1.7) * 0.5;
   vec3 open = mix(vec3(1.6, 0.85, 0.35), vec3(0.45, 0.75, 1.5), smoothstep(0.2, 2.2, r));
   open *= 0.75 + 0.35 * swirl + 1.3 * exp(-r * r * 1.3);
-  gl_FragColor = vec4(mix(shut, open, uOpen), 1.0);
+  gl_FragColor = vec4(mix(shut, open * 0.7, uOpen), 1.0);
 }`
 const BEAM_FRAG = /* glsl */ `
 uniform float uTime, uOpen;

@@ -54,7 +54,7 @@ export class Game {
   state: 'titel' | 'spiel' | 'pause' | 'ergebnis' | 'lager' | 'szene' = 'titel'
   readonly errors: string[] = []
   /** für den Browsertest (e2e): Bot-Verstand, der über echte Tasten spielt */
-  readonly botKit = { makeBot, think }
+  readonly botKit = { makeBot, think, RECIPES }
 
   private pipeline: Pipeline
   private env: Environment
@@ -214,7 +214,7 @@ export class Game {
     const w = this.session.world
     this.env.build(w.grid, theme, seed, floor)
     this.pipeline.setGrade(this.env.grade)
-    this.vfx.clear(); this.overlay.clear(); this.bosses.clear(); this.speech.clear()
+    this.vfx.clear(); this.vfx.setGrid(w.grid); this.overlay.clear(); this.bosses.clear(); this.speech.clear()
     this.props.build(w)
     this.camp.show(camp, { cleared: this.session.save.cleared })
     this.events.length = 0
@@ -409,6 +409,7 @@ export class Game {
     if (this.frames++ % SKIP === 0) this.pipeline.render(this.scene, this.camera, dt)
     const info = this.pipeline.renderer.info.render
     this.perf.calls = info.calls; this.perf.tris = info.triangles
+    this.overlay.setHero(w.hero.x, w.hero.z)
     this.overlay.draw(pt, this.project, innerWidth, innerHeight, Math.min(2, devicePixelRatio))
     if (this.session.floor && (this.state === 'spiel' || this.state === 'pause' || this.state === 'szene')) this.hud.update(this.hudView())
     this.speech.update(this.state === 'spiel' ? dt : 0)
