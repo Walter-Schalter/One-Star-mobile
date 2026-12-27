@@ -264,12 +264,21 @@ void main() {
   vAdd = aTile.z;
 }`
 
-const FRAG = /* glsl */ `
+/** Sichtzone: Über Held und Boss werden Effekte durchsichtig, damit beide immer zu erkennen sind. Werte in Bildpunkten: Mitte x/y, Radius. */
+export const SICHT = { uSichtH: { value: new THREE.Vector3(0, 0, 0.001) }, uSichtB: { value: new THREE.Vector3(0, 0, 0.001) } }
+export const SICHT_F = /* glsl */ `
+uniform vec3 uSichtH, uSichtB;
+float sicht() {
+  return mix(0.28, 1.0, smoothstep(0.45, 1.25, distance(gl_FragCoord.xy, uSichtH.xy) / uSichtH.z))
+       * mix(0.26, 1.0, smoothstep(0.5, 1.2, distance(gl_FragCoord.xy, uSichtB.xy) / uSichtB.z));
+}
+`
+const FRAG = SICHT_F + /* glsl */ `
 uniform sampler2D uMap; uniform float uDeck;
 varying vec2 vUv; varying vec4 vCol; varying float vAdd;
 void main() {
   vec4 t = texture2D(uMap, vUv);
-  float a = t.a * vCol.a * uDeck;
+  float a = t.a * vCol.a * uDeck * sicht();
   if (a < 0.004) discard;
   float hell = max(vCol.r, max(vCol.g, vCol.b));
   vec3 col = mix(vCol.rgb * t.r, vec3(max(hell, 1.0) * 1.25), t.g * 0.75 * step(0.5, hell));
@@ -300,7 +309,7 @@ export class Particles {
 
   constructor(quality: Quality) {
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uMap: { value: drawAtlas() }, uDeck: { value: 1 } },
+      uniforms: { uTime: { value: 0 }, uMap: { value: drawAtlas() }, uDeck: { value: 1 }, ...SICHT },
       vertexShader: VERT, fragmentShader: FRAG,
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,

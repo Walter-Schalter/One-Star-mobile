@@ -125,7 +125,7 @@ describe('Ganzer Aufstieg', () => {
     const n = new Session(r.save); n.startCamp()
     expect(r.save.cleared).toBe(5)
     expect(n.suggested()).toBe(6)
-    expect(r.save.companions.brumm ? 5 : 0).toBe(COMPANIONS.brumm.ab <= 5 ? 5 : 0)
+    for (const c of Object.values(COMPANIONS)) expect(!!r.save.companions[c.id]).toBe(c.ab <= 5 || c.id === 'runa')
     q.finishFloor(); q.finishFloor()
     expect(s.companions.runa!.points).toBe(2)
   })

@@ -50,11 +50,12 @@ export function floorDef(floor: number): FloorDef & { curse?: Curse } {
   const curse = CURSES[(floor * 7 + 3) % CURSES.length]
   const d: FloorDef & { curse?: Curse } = { ...base, name: `Nacht ${floor - 10}`, curse, elite: Math.min(0.45, 0.2 + (floor - 10) * 0.01), alive: [40, 160] }
   // Nachts sind die Gegner zäher, dafür braucht es weniger davon
-  if (d.kind === 'horde') d.need = 10000
-  if (d.guard) d.guard = Math.min(d.guard, 480)
+  if (d.kind === 'horde') d.need = 9000
+  if (d.kind === 'jagd') { d.leaders = d.leaders!.slice(2); d.need = 6; d.text = 'Bring die sechs Anführer zu Fall' }
+  if (d.guard) d.guard = Math.min(d.guard, 360)
   if (curse.id === 'flut') { d.alive = [90, 240]; if (d.kind === 'horde') d.need = 7000 }
   if (curse.id === 'riesen') d.elite = 0.8
   if (curse.id === 'glut') d.mix = [{ kind: 'huscher', w: 6 }, { kind: 'sprenger', w: 5 }, { kind: 'rammer', w: 0.8 }]
-  if (curse.id === 'glocken') d.mix = [{ kind: 'huscher', w: 12 }, { kind: 'rufer', w: 1.8 }, { kind: 'schild', w: 1.6 }, { kind: 'werfer', w: 1 }]
+  if (curse.id === 'glocken') d.mix = [{ kind: 'huscher', w: 12 }, { kind: 'rufer', w: 1 }, { kind: 'schild', w: 1.6 }, { kind: 'werfer', w: 1 }]
   return d
 }

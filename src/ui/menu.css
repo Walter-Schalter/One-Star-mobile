@@ -182,7 +182,7 @@
 .kleinbaum line { stroke: #54466a; stroke-width: calc(3 * var(--ui)); }
 .kleinbaum line.hell { stroke: var(--c); stroke-width: calc(5 * var(--ui)); }
 .cknoten { padding: 0; position: absolute; width: calc(38 * var(--ui)); height: calc(38 * var(--ui)); transform: translate(-50%, -50%); display: flex; align-items: center; justify-content: center; border-radius: 50%; cursor: pointer; border: calc(2.5 * var(--ui)) solid #5c516c; background: #17111f; }
-.cknoten .ic { width: calc(26 * var(--ui)); height: calc(26 * var(--ui)); }
+.cknoten .ic { position: static; width: calc(26 * var(--ui)); height: calc(26 * var(--ui)); }
 .cknoten.zu .ic { filter: saturate(0) brightness(.6); }
 .cknoten.frei { border-color: #fff; background: color-mix(in srgb, var(--c) 35%, #1a1228); animation: puls .9s ease-in-out infinite alternate; }
 .cknoten.an { border-color: var(--gold-hell); background: color-mix(in srgb, var(--c) 70%, #241530); box-shadow: 0 0 calc(10 * var(--ui)) var(--c); }

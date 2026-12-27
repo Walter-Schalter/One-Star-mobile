@@ -6,7 +6,8 @@ import { CELL, VOID, type Grid } from '../sim/grid'
 import type { Element, Field, GameEvent, Hero, Pickup, PickupKind, ProjKind, Projectile, Telegraph, WeaponId } from '../sim/types'
 import { COMBOS } from '../data/combos'
 import { ELEMENT_COLORS, HOSTILE, SKILL_ELEMENT } from './palette'
-import { MODE, Particles, TILE } from './particles'
+import { MODE, Particles, SICHT, SICHT_F, TILE } from './particles'
+import { rankSize } from '../data/skills'
 import type { Quality } from './quality'
 
 export interface VfxWorld {
@@ -65,7 +66,7 @@ varying vec2 vUv; varying vec4 vS; varying vec4 vP; varying vec4 vC0; varying ve
 float h1(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
 `
 
-const HEAD_F = /* glsl */ `
+const HEAD_F = SICHT_F + /* glsl */ `
 uniform float uTime;
 uniform float uDeck;     // < 1, wenn viele Effekte gleichzeitig laufen
 float gSchutz = 0.0;     // 1 = gegnerisch, bleibt voll deckend
@@ -91,7 +92,7 @@ float rissnetz(vec2 p) {
 float ab(float grenze, float x) { float w = fwidth(x) + 1e-4; return smoothstep(grenze - w, grenze + w, x); }
 // Farbe + Deckung: a = Sichtbarkeit, deck 1 = gemalt, 0 = rein additiv
 void aus(vec3 col, float a, float deck) {
-  a *= mix(uDeck, 1.0, gSchutz);
+  a *= mix(uDeck * sicht(), 1.0, gSchutz);
   if (a < 0.004) discard;
   col *= min(1.0, 1.9 / max(max(col.r, col.g), max(col.b, 0.001)));   // Helligkeit deckeln, Farbton bleibt
   gl_FragColor = vec4(col, 1.0);
@@ -1130,6 +1131,8 @@ export class Vfx {
   private heroZ = 0
   private heroDir = 0
   private ghostT = 0
+  /** gezeichnete Größe des Klingenwirbels, wächst mit dem Rang wie sein Treffbereich */
+  private whirlK = 1
   /** Deckel gegen Effekt-Lawinen in der Horde, wird je Bild zurückgesetzt */
   private nDeath = 0
   private nHit = 0
@@ -1175,7 +1178,7 @@ export class Vfx {
     const band = new THREE.PlaneGeometry(1, 2, 96, 1).translate(0.5, 0, 0)      // x 0..1, y -1..1
     const gem = new THREE.OctahedronGeometry(1).scale(1, 0.55, 1)
 
-    const u = { uTime: this.uTime, uDeck: this.uDeck }
+    const u = { uTime: this.uTime, uDeck: this.uDeck, ...SICHT }
     const boden = { uniforms: { ...u, ...this.maske } }
     const mDecal = shader(GROUND_V, DECAL_F, u, true, boden)
     const mBill = shader(BILL_V, BILL_F, u)
@@ -1746,6 +1749,7 @@ export class Vfx {
         this.chunks(x, 1.2, z, 6, 5, TILE.raute, c.kern, 0.35, 1.8, 0, TAU, 0.6)
         break
       case 'klingenwirbel':
+        this.whirlK = rankSize(ev.rank)
         this.arcFx(x, 1.1, z, dir, 6.2, 3.2, 0.22, 1, WIRBEL[this.weapon], 0.3, 0.2)
         this.blades(x, 1.1, z, 10, 16, WIRBEL[this.weapon], 0.7)
         break
@@ -2208,14 +2212,14 @@ export class Vfx {
     this.ghostT -= dt
     if (h.whirl > 0) {
       // nur Bogenklingen am Rand, innen bleibt die Sicht frei
-      const c = WIRBEL[this.weapon], fade = Math.min(1, h.whirl / 0.2)
+      const c = WIRBEL[this.weapon], fade = Math.min(1, h.whirl / 0.2), g = this.whirlK * (h.avatar > 0 ? 1.35 : 1)
       for (let k = 0; k < 3; k++) {
-        this.arcS.put(x, 0.65 + k * 0.35, z, T * 17 + k * 2.1, k === 1 ? 3.45 : 3.0, k === 1 ? 0.24 : 0.16, 1, k * 0.37, 0.36, 3.6, (k - 1) * 0.4, 0, c, fade * 0.9)
+        this.arcS.put(x, 0.65 + k * 0.35, z, T * 17 + k * 2.1, (k === 1 ? 3.45 : 3.0) * g, k === 1 ? 0.24 : 0.16, 1, k * 0.37, 0.36, 3.6, (k - 1) * 0.4, 0, c, fade * 0.9)
       }
-      this.fieldB.put(x, 0.052, z, 0, 4.4, 4.4, 8, 0.2, T, 0.75 * fade, 3.5, 1, c)
+      this.fieldB.put(x, 0.052, z, 0, 4.4 * g, 4.4 * g, 8, 0.2, T, 0.75 * fade, 3.5, 1, c)
       if (Math.random() < dt * 24 * this.dens) {
         const a = Math.random() * TAU
-        this.sparks(x + Math.cos(a) * 3, 1, z + Math.sin(a) * 3, 1, 7, 11, c.kern, c.haupt, 0.4, 0.22, 0.1, 6, a + Math.PI / 2, 0.3, TILE.klinge)
+        this.sparks(x + Math.cos(a) * 3 * g, 1, z + Math.sin(a) * 3 * g, 1, 7, 11, c.kern, c.haupt, 0.4, 0.22, 0.1, 6, a + Math.PI / 2, 0.3, TILE.klinge)
       }
       if (Math.random() < dt * 12) this.smoke(x + rnd(-2, 2), 0.15, z + rnd(-2, 2), 1, 1, 0.8, STAUB, 0.45, 0.4, 0, 0.55)
     }

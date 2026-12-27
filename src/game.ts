@@ -24,6 +24,7 @@ import { Overlay } from './render/overlay'
 import { Pipeline } from './render/pipeline'
 import { Props } from './render/props'
 import type { Quality } from './render/quality'
+import { SICHT } from './render/particles'
 import { Vfx } from './render/vfx'
 import type { CompanionId, GameEvent, Input } from './sim/types'
 import { DT } from './sim/world'
@@ -123,13 +124,19 @@ export class Game {
     this.vfx.onScorch = (x, z, r, e) => this.env.scorch(x, z, r, e)
     // Ton und Vollbild erlaubt der Browser erst nach der ersten Eingabe
     this.controls.onFirst = () => { this.audio.unlock(); if (!this.touched) { this.touched = true; this.applySettings() } }
-    document.addEventListener('fullscreenchange', () => { this.settings.vollbild = !!document.fullscreenElement })
+    document.addEventListener('fullscreenchange', () => {
+      const an = !!document.fullscreenElement
+      if (an === this.settings.vollbild) return
+      // Esc verlässt im Browser zuerst das Vollbild: Das gilt hier als Pause
+      this.settings.vollbild = an; this.storeSettings()
+      if (!an && this.state === 'spiel') this.pause()
+    })
     this.controls.onKey = (c) => this.onKey(c)
     addEventListener('resize', () => this.resize())
     addEventListener('error', (e) => this.errors.push(String(e.message)))
     const save = () => { if (this.state !== 'titel') this.saveNow() }
     addEventListener('storage', (e) => { if (e.key === KEY && this.state !== 'titel') this.saveNow() })
-    addEventListener('pagehide', save)
+    addEventListener('pagehide', () => { this.session.sweep(); save() })
     // Ein Klick in ein anderes Fenster soll niemanden umbringen
     addEventListener('blur', () => { if (this.state === 'spiel' && TEMPO === 1) this.pause() })
     document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (this.state === 'spiel' && TEMPO === 1) this.pause(); this.audio.suspend() } else this.audio.resume() })
@@ -214,8 +221,9 @@ export class Game {
     return null
   }
   private flag(id: string): void { const f = this.session.save.flags; if (!f.includes(id)) { f.push(id); this.session.dirty = true } }
+  private storeSettings(): void { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings)) } catch { /* nur Einstellungen */ } }
   private showSettings(back: () => void): void {
-    this.screens.settings(this.settings, (s) => { this.settings = s; this.applySettings(); try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)) } catch { /* nur Einstellungen */ } }, back)
+    this.screens.settings(this.settings, (s) => { this.settings = s; this.applySettings(); this.storeSettings() }, back)
   }
 
   private setWorld(theme: ReturnType<typeof themeOf>, seed: number, floor: number, camp: boolean): void {
@@ -347,6 +355,7 @@ export class Game {
   private finish(won: boolean): void {
     const g = this.session.gains, w = this.session.world, n = this.session.floor
     this.state = 'ergebnis'
+    this.screens.close()
     this.controls.capture = false
     this.speech.clear()
     if (won) this.session.finishFloor()
@@ -419,6 +428,7 @@ export class Game {
     this.camp.sync(this.time, pt, this.near)
     this.vfx.update(pt, this.time)
     this.vfx.sync(w, alpha, this.time)
+    this.sightZones(alpha)
     this.env.update(pt, this.time, this.focus.x, this.focus.z, this.camera)
     if (this.frames++ % SKIP === 0) this.pipeline.render(this.scene, this.camera, dt)
     const info = this.pipeline.renderer.info.render
@@ -565,6 +575,21 @@ export class Game {
     this.v.set(x, y, z).project(this.camera)
     out.x = (this.v.x * 0.5 + 0.5) * innerWidth; out.y = (-this.v.y * 0.5 + 0.5) * innerHeight
     out.visible = this.v.z < 1 && out.x > -60 && out.y > -60 && out.x < innerWidth + 60 && out.y < innerHeight + 60
+  }
+
+  /** Held und Boss bleiben auch mitten in den eigenen Effekten erkennbar. */
+  private sightZones(alpha: number): void {
+    const w = this.session.world, k = this.pipeline.renderer.getPixelRatio()
+    const zone = (e: { x: number; z: number; px: number; pz: number }, high: number, out: THREE.Vector3) => {
+      const x = e.px + (e.x - e.px) * alpha, z = e.pz + (e.z - e.pz) * alpha
+      this.project(x, 0, z, this.p); const y0 = this.p.y
+      this.project(x, high, z, this.p)
+      out.set(this.p.x * k, (innerHeight - (y0 + this.p.y) / 2) * k, Math.max(1, (y0 - this.p.y) * 0.75 * k))
+    }
+    zone(w.hero, 2, SICHT.uSichtH.value)
+    const b = w.spec.boss && w.enemies.find((e) => e.id === w.dir.bossId && !e.dead)
+    if (b) zone(b, b.kind === 'waechter' ? 6 : 3, SICHT.uSichtB.value)
+    else SICHT.uSichtB.value.set(-1e4, -1e4, 1)
   }
 
   private view: HudView = {

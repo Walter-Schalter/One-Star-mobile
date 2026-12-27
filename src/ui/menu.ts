@@ -2,7 +2,7 @@
 import './style.css'
 import './menu.css'
 import { TREE, NODE, SEALED, type TreeNode } from '../data/tree'
-import { SKILLS, SKILL_IDS, WALL_NODES, RANK_DMG, type Kraft } from '../data/skills'
+import { SKILLS, SKILL_IDS, WALL_NODES, RANK_DMG, rankSize, type Kraft } from '../data/skills'
 import { MATERIALS, GEAR, KEYS, RECIPES, FOUND_SKILLS, type Cost, type Recipe } from '../data/items'
 import { WEAPONS } from '../data/weapons'
 import { COMPANIONS } from '../data/companions'
@@ -250,7 +250,7 @@ export class Menu {
         <p>${def.text}</p>
         <dl><div><dt>${icon('uhr', 20)}Abklingzeit</dt><dd>${num1(def.cd)} s</dd></div><div><dt>${icon('explosion', 20)}Schaden</dt><dd>× ${num1(dmg)}</dd></div></dl>
         ${wall ? `<div class="art verhalten">${icon('mauer', 20)}Bricht Mauern</div>` : ''}
-        <div class="tun"><div class="rangzeile">Rang ${rank + 1}: +${Math.round((RANK_DMG - 1) * 100)} % Schaden, größer</div>${this.costs(cost)}${btn('rang-' + id, `${icon('plus')}Rang erhöhen`, 'haupt', !this.session.canPay(cost))}</div>`
+        <div class="tun"><div class="rangzeile">Rang ${rank + 1}: +${Math.round((RANK_DMG - 1) * 100)} % Schaden${rankSize(rank + 1) > rankSize(rank) ? ', größer' : ''}</div>${this.costs(cost)}${btn('rang-' + id, `${icon('plus')}Rang erhöhen`, 'haupt', !this.session.canPay(cost))}</div>`
       : `<div class="kopfzeile"><span class="schatten">${skillIcon(id, 76)}</span><div><h3>???</h3><div class="ast">${KRAFT[def.kraft]}${def.ult ? ' · Ultimate' : ''}</div></div></div>
         <p>Noch unbekannt.</p><div class="sperre">${icon('schloss', 22)}<span>${this.skillHint(id)}</span></div>`
     const slots = KEY_SLOTS.map((k, i) => {
@@ -344,7 +344,7 @@ export class Menu {
         const st = n.id in q.nodes ? 'an' : this.session.companionBlock(c, n.id) ? 'zu' : 'frei'
         return `<button type="button" class="cknoten ${st} ${n.id === sel ? 'wahl' : ''}" style="left:${at[n.id][0]}%;top:${at[n.id][1]}%" data-k="cn-${c}-${n.id}" aria-label="${esc(n.name)}" data-tipp="${esc(n.name)}">${icon(nodeIcon(n.id), 26)}</button>`
       }).join('')
-      const pts = Math.max(0, this.session.companionPoints(c)), talk = this.o.onTalk && this.o.where === 'lager' && this.session.talk(c)
+      const pts = this.session.openBond(c), talk = this.o.onTalk && this.o.where === 'lager' && this.session.talk(c)
       return `<section class="gef" style="--c:${def.css}">
         <div class="kopfzeile"><div class="bild">${portrait(c, q.aktiv ? 'froh' : 'normal')}</div>
           <div class="wer"><h3>${def.name}</h3><div class="ast">${def.titel}</div><p>${def.wesen}</p><p class="stil">${def.stil}</p>

@@ -105,11 +105,16 @@ export class Session {
     s.next = Math.max(s.next ?? 0, this.floor + 1)
     this.dirty = true
   }
-  /** Etage verlassen: alles einsammeln und Neues freischalten. */
-  finishFloor(): void {
+  /** Nach dem Sieg gehört alles, was noch am Boden liegt, schon dem Helden. */
+  sweep(): void {
+    if (!this.floor || !this.world.objective.done) return
     this.world.collectAll()
     const ev = this.world.events
     for (; this.seen < ev.length; this.seen++) this.apply(ev[this.seen])
+  }
+  /** Etage verlassen: alles einsammeln und Neues freischalten. */
+  finishFloor(): void {
+    this.sweep()
     this.win()
     this.unlocks()
   }
