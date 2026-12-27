@@ -403,7 +403,8 @@ export class World {
     if (this.objective.done) return null
     if (this.enemies.length >= MAX_ENEMIES) return null
     const d = ENEMIES[kind], q = elite ? ELITE[elite] : null
-    const hp = d.hp * this.hpMult * (q ? q.hp : 1) * (leader ? 11 : 1)
+    // Anführer sind alle ähnlich zäh, damit kein schwerer Typ zum heimlichen Boss wird
+    const hp = this.hpMult * (leader ? (6500 + 25 * d.hp) * (elite === 'riesig' ? 1.3 : 1) : d.hp * (q ? q.hp : 1))
     const scale = (q ? q.scale : 1) * (leader ? 1.15 : 1)
     const e: Enemy = {
       id: this.ids++, kind, elite, leader, x, z, px: x, pz: z, vx: 0, vz: 0, kx: 0, kz: 0, y: 0, vy: 0,
