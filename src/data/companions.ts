@@ -17,7 +17,7 @@ export const COMPANIONS: Record<CompanionId, CompanionDef> = {
       n('ru7', 'Große Laterne', 'Alle 15 Sekunden kracht eine riesige Laterne mitten in die Horde.', ['ru2']),
       n('ru8', 'Überspannung', 'Trifft sie Betäubte oder Gefrorene, entladen sie sich in alle Richtungen.', ['ru3']),
       n('ru9', 'Steh auf!', 'Geht sie zu Boden, steht sie sofort mit einem Blitzschlag wieder auf. Einmal je Etage.', ['ru6']),
-      n('ru10', 'Zwei Sterne', 'Wirkst du eine Ultimate, lässt Runa gleichzeitig ein Gewitter über dem ganzen Feld los.', ['ru5', 'ru7']),
+      n('ru10', 'Zwei Sterne', 'Wirkst du eine Ultimate, lässt Runa gleichzeitig ein Gewitter rund um dich los.', ['ru5', 'ru7']),
     ],
   },
   brumm: {

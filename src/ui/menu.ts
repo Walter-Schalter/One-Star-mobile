@@ -8,14 +8,15 @@ import { WEAPONS } from '../data/weapons'
 import { COMPANIONS } from '../data/companions'
 import { COMBOS } from '../data/combos'
 import { ENEMIES, ELITE } from '../data/enemies'
-import { FUNDE } from '../data/story'
+import { floorDef } from '../data/floors'
+import { FUNDE, VORSPANN, NACH_ETAGE, BOSSE, ENDE, NACH_ENDE, SPRECHER, type Zeile } from '../data/story'
 import type { Session } from '../meta/session'
 import type { ComboId, CompanionId, Element as Kraftart, EnemyKind, GearId, MaterialId, SkillId, WeaponId } from '../sim/types'
 import { ELEMENT_COLORS, SKILL_ELEMENT } from '../render/palette'
 import { icon, skillIcon, nodeIcon } from './icons'
 import { portrait } from './portraits'
 import { TreeView, nodeState, branchColor, branchName } from './treeview'
-import { zahl } from './hud'
+import { formatZahl } from './format'
 
 export type TabId = 'baum' | 'faehigkeiten' | 'schmiede' | 'gefaehrten' | 'buch' | 'turm'
 export interface MenuOptions { tab?: TabId; where: 'lager' | 'pause'; onClose(): void; onFloor?(n: number): void; onTalk?(c: CompanionId): void; onChange(): void }
@@ -38,7 +39,7 @@ const COMPANION_IDS = Object.keys(COMPANIONS) as CompanionId[]
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
 const btn = (k: string, label: string, cls = '', off = false) =>
   `<button type="button" class="knopf ${cls}" data-k="${k}"${off ? ' disabled' : ''}><span class="innen">${label}</span></button>`
-const num1 = (n: number) => (n < 100 ? (Math.round(n * 10) / 10).toLocaleString('de-DE') : zahl(n))
+const num1 = (n: number) => (n < 100 ? (Math.round(n * 10) / 10).toLocaleString('de-DE') : formatZahl(n))
 
 export class Menu {
   private layer: HTMLDivElement
@@ -53,6 +54,7 @@ export class Menu {
   private forgeSel = 'sturmdolche'
   private compSel: Record<CompanionId, string> = { runa: 'ru1', brumm: 'br1' }
   private bookSel = 'kombos'
+  private chapter = ''
   private floorSel = 1
 
   constructor(root: HTMLElement, private onUi: (sound: string) => void) {
@@ -182,6 +184,12 @@ export class Menu {
     if (cmd === 'mit') { s.toggleCompanion(a as CompanionId); return this.changed() }
     if (cmd === 'rede') { this.onUi('klick'); return this.o.onTalk?.(a as CompanionId) }
     if (cmd === 'buch') { this.bookSel = a; this.onUi('klick'); return this.refresh() }
+    if (cmd === 'kap') {
+      this.chapter = el.dataset.k!.slice(4)
+      this.onUi('klick')
+      this.layer.querySelector('.blattseite')!.scrollTop = 0
+      return this.refresh()
+    }
     if (cmd === 'etage') { this.floorSel = Number(a); this.onUi('klick'); return this.refresh() }
     if (cmd === 'start') { this.onUi('klick'); const n = this.floorSel, f = this.o.onFloor; this.close(); f?.(n) }
   }
@@ -273,7 +281,7 @@ export class Menu {
   private costs(c: Cost): string {
     return `<div class="kosten">${(Object.entries(c) as [MaterialId, number][]).map(([m, n]) => {
       const have = this.session.save.mats[m]
-      return `<span class="${have >= n ? 'genug' : 'fehlt'}" title="${MATERIALS[m].name} · ${MATERIALS[m].quelle}">${icon(m, 22)}<b>${zahl(have)}</b>/${zahl(n)}</span>`
+      return `<span class="${have >= n ? 'genug' : 'fehlt'}" title="${MATERIALS[m].name} · ${MATERIALS[m].quelle}">${icon(m, 22)}<b>${formatZahl(have)}</b>/${formatZahl(n)}</span>`
     }).join('')}</div>`
   }
 
@@ -310,7 +318,7 @@ export class Menu {
     else action = `<div class="art verhalten">${icon('haken', 20)}Hergestellt</div>`
     const unknown = cls === 'unbekannt'
     const ids = (k: Recipe['kind']) => RECIPES.filter(q => q.kind === k).map(q => q.id)
-    return `<div class="vorrat">${MAT_IDS.map(m => `<div data-tipp="${esc(MATERIALS[m].quelle)}">${icon(m, 28)}<span>${MATERIALS[m].name}</span><b style="color:${MATERIALS[m].css}">${zahl(s.mats[m])}</b></div>`).join('')}</div>
+    return `<div class="vorrat">${MAT_IDS.map(m => `<div data-tipp="${esc(MATERIALS[m].quelle)}">${icon(m, 28)}<span>${MATERIALS[m].name}</span><b style="color:${MATERIALS[m].css}">${formatZahl(s.mats[m])}</b></div>`).join('')}</div>
       <div class="regale">${group('Waffen', ['startklinge', ...ids('waffe')])}${group('Ausrüstung', ids('ausruestung'))}${group('Fähigkeiten', ids('skill'))}${group('Schlüssel', ids('schluessel'))}</div>
       <aside class="detail"><div class="grossbild ${unknown ? 'schatten' : ''}">${icon(it.icon, 84)}</div><h3>${unknown ? '???' : it.name}</h3><div class="ast">${it.art}</div>${unknown ? '' : `<p>${it.text}</p>`}${action}</aside>`
   }
@@ -352,16 +360,18 @@ export class Menu {
   // ───────────── Buch ─────────────
   private viewBook(): string {
     const s = this.session.save
-    const pages: [string, string, string][] = [['kombos', 'Kombos', 'explosion'], ['funde', 'Fundstücke', 'truhe'], ['gegner', 'Gegner', 'schaedel'], ['zahlen', 'Zahlen', 'uhr']]
-    const chip = (e: Kraftart) => `<i style="--c:${ELEMENT_COLORS[e].css}">${EL_NAME[e]}</i>`
+    const pages: [string, string, string][] = [['kombos', 'Kombos', 'explosion'], ['geschichte', 'Geschichte', 'buch'], ['funde', 'Fundstücke', 'truhe'], ['gegner', 'Gegner', 'schaedel'], ['zahlen', 'Zahlen', 'uhr']]
+    const chip = (e: Kraftart, ult: boolean) => `<i style="--c:${ELEMENT_COLORS[e].css}">${EL_NAME[e]}${ult ? '-Ultimate' : ''}</i>`
     let body = ''
     if (this.bookSel === 'kombos') {
       const ids = Object.keys(COMBOS) as ComboId[]
       body = `<div class="seite kombos">${ids.map(id => {
         const c = COMBOS[id], n = s.combos[id]
-        return `<article class="${n ? '' : 'unbekannt'}"><h3>${n ? c.name : '???'}</h3><div class="elemente">${chip(c.elements[0])}<em>+</em>${chip(c.elements[1])}</div>
-          <p>${n ? c.desc : 'Noch nicht entdeckt. Bring diese beiden Kräfte zusammen.'}</p>${n ? `<small>${zahl(n)}-mal ausgelöst</small>` : ''}</article>`
+        return `<article class="${n ? '' : 'unbekannt'}"><h3>${n ? c.name : '???'}</h3><div class="elemente">${chip(c.elements[0], !!c.hinweis)}<em>+</em>${chip(c.elements[1], !!c.hinweis)}</div>
+          <p>${n ? c.desc : c.hinweis ?? 'Noch nicht entdeckt. Bring diese beiden Kräfte zusammen.'}</p>${n ? `<small>${formatZahl(n)}-mal ausgelöst</small>` : ''}</article>`
       }).join('')}</div>`
+    } else if (this.bookSel === 'geschichte') {
+      body = this.viewStory()
     } else if (this.bookSel === 'funde') {
       body = `<div class="seite funde" data-scroll>${Object.entries(FUNDE).map(([n, f]) => s.flags.includes('fund_' + n)
         ? `<article><div class="nr">Etage ${n}</div><h3>${f.name}</h3><p>${f.text}</p></article>`
@@ -371,11 +381,36 @@ export class Menu {
         <div class="elite"><h3>${icon('krone', 26)}Elite</h3>${Object.values(ELITE).map(e => `<div><b>${e.name}</b><span>${e.text}</span></div>`).join('')}</div></div>`
     } else {
       const t = Math.floor(s.spielzeit), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60
-      const rows: [string, string, string][] = [['uhr', 'Spielzeit', h ? `${h} Std. ${m} Min.` : `${m} Min.`], ['schaedel', 'Besiegte Gegner', zahl(s.stats.kills)],
-        ['stern', 'Größter Treffer', zahl(s.stats.maxTreffer)], ['mauer', 'Gebrochene Mauern', zahl(s.stats.mauern)], ['herz', 'Gestorben', zahl(s.stats.tode)], ['treppe', 'Höchste Etage', zahl(s.cleared)]]
+      const rows: [string, string, string][] = [['uhr', 'Spielzeit', h ? `${h} Std. ${m} Min.` : `${m} Min.`], ['schaedel', 'Besiegte Gegner', formatZahl(s.stats.kills)],
+        ['stern', 'Größter Treffer', formatZahl(s.stats.maxTreffer)], ['mauer', 'Gebrochene Mauern', formatZahl(s.stats.mauern)], ['herz', 'Gestorben', formatZahl(s.stats.tode)], ['treppe', 'Höchste Etage', formatZahl(s.cleared)]]
       body = `<div class="seite zahlen">${rows.map(([i, l, v]) => `<article>${icon(i, 46)}<span>${l}</span><b>${v}</b></article>`).join('')}</div>`
     }
     return `<nav class="lesezeichen">${pages.map(([id, name, ic]) => `<button type="button" class="tab ${id === this.bookSel ? 'an' : ''}" data-k="buch-${id}">${icon(ic, 22)}${name}</button>`).join('')}</nav>${body}`
+  }
+
+  /** Gesehene Szenen zum Nachlesen; Ungesehenes verrät nichts. */
+  private viewStory(): string {
+    const flags = this.session.save.flags
+    const prosa = (ps: string[]) => ps.map(t => `<p class="prosa">${esc(t)}</p>`).join('')
+    const zeilen = (zs: Zeile[]): string => zs.map(z => {
+      const name = SPRECHER[z.wer]
+      const wahl = z.wahl?.map(w => `<div class="antwort"><p class="du">${esc(w.t)}</p>${zeilen(w.a)}</div>`).join('') ?? ''
+      return (name ? `<p class="rede w-${z.wer}"><b>${name}</b>${esc(z.t)}</p>` : `<p class="prosa">${esc(z.t)}</p>`) + wahl
+    }).join('')
+    const chapters: { title: string; flag: string; body: () => string }[] = [{ title: 'Der Anfang', flag: 'vorspann', body: () => prosa(VORSPANN) }]
+    for (let n = 1; n <= 10; n++) {
+      const boss = n === 5 ? 'waechter' : n === 10 ? 'spiegel' : null
+      if (boss) chapters.push({ title: `Etage ${n}: Begegnung`, flag: 'vor_' + n, body: () => zeilen(BOSSE[boss].vor) })
+      if (NACH_ETAGE[n] || n === 10) chapters.push({ title: n === 10 ? 'Das Ende' : `Nach Etage ${n}`, flag: 'nach_' + n, body: () => zeilen(NACH_ETAGE[n] ?? []) + (n === 10 ? '<hr>' + prosa(ENDE) + '<hr>' + zeilen(NACH_ENDE) : '') })
+    }
+    const seen = chapters.filter(c => flags.includes(c.flag))
+    const cur = seen.find(c => c.flag === this.chapter) ?? seen[seen.length - 1]
+    const list = chapters.map(c => flags.includes(c.flag)
+      ? `<button type="button" class="kapitel ${c === cur ? 'an' : ''}" data-k="kap-${c.flag}">${c.title}</button>`
+      : '<span class="kapitel">???</span>').join('')
+    return `<div class="geschichte"><nav class="inhalt">${list}</nav><div class="blattseite" data-scroll tabindex="0">${cur
+      ? `<h3>${cur.title}</h3>${cur.body()}<div class="ende">❦</div>`
+      : '<h3>???</h3><p class="prosa">Noch ist diese Seite leer.</p>'}</div></div>`
   }
 
   // ───────────── Turm ─────────────
@@ -395,12 +430,17 @@ export class Menu {
         <span class="fenster-r"><i></i><i></i></span><b>${n}</b><span class="fenster-r"><i></i><i></i></span></button>
         <span class="marken">${boss(n) ? icon('krone', 24) + '<small>Boss</small>' : n <= s.cleared ? icon('haken', 16) : !open.has(n) ? icon('schloss', 18) : ''}</span></div>`
     }
-    const n = this.floorSel
     const dach = top === 10 ? '<div class="dach"><svg viewBox="0 0 200 40"><path d="M0 40Q60 34 100 2q40 32 100 38z" fill="#4a3560" stroke="#e5b552" stroke-width="2"/></svg></div>' : ''
+    const n = this.floorSel, def = floorDef(n), done = n <= s.cleared
+    const note = n !== ses.suggested() ? (done ? 'Noch einmal: Material und Funken sammeln.' : '')
+      : done ? 'Von hier geht dein Aufstieg weiter.' : 'Hier geht es weiter.'
     return `<div class="turm"><div class="stapel" data-scroll>${dach}${floors}</div></div>
-      <aside class="detail etagenwahl"><div class="ast">${area(n)}</div><h2>Etage ${n}</h2>
-        <ul>${boss(n) ? `<li>${icon('krone', 22)}Boss</li>` : ''}${cp(n) ? `<li>${icon('lagerfeuer', 22)}Checkpoint</li>` : ''}<li>${icon(n <= s.cleared ? 'haken' : 'stern', 22)}${n <= s.cleared ? 'Schon geschafft' : 'Noch nicht geschafft'}</li></ul>
-        <p>${n === ses.suggested() ? 'Hier geht es weiter.' : n <= s.cleared ? 'Noch einmal: Material und Funken sammeln.' : ''}</p>
+      <aside class="detail etagenwahl"><div class="ast">${area(n)}</div><h2>Etage ${n}</h2><div class="etagenname">${def.name}</div>
+        <div class="aufgabe"><small>Aufgabe</small>${def.text}</div>
+        ${def.curse ? `<div class="fluch">${icon('schaedel', 26)}<span><b>Turmfluch: ${def.curse.name}</b>${def.curse.text}</span></div>` : ''}
+        <ul>${boss(n) ? `<li>${icon('krone', 22)}Boss</li>` : ''}${cp(n) ? `<li>${icon('lagerfeuer', 22)}Checkpoint</li>` : ''}<li>${icon(done ? 'haken' : 'stern', 22)}${done ? 'Schon geschafft' : 'Noch nicht geschafft'}</li></ul>
+        <p>${note}</p>
+        ${s.next === null ? '<p class="gefallen">Dein Aufstieg beginnt wieder am Checkpoint. Alles Gesammelte bleibt.</p>' : ''}
         <div class="tun">${btn('start', `${icon('treppe')}Etage ${n} betreten`, 'gross haupt')}</div></aside>`
   }
 
@@ -429,6 +469,7 @@ export class Menu {
       return this.showTab(tabs[(i + dx + tabs.length) % tabs.length].id)
     }
     if (arrow && kn) return this.tree!.step(kn, dx, dy)
+    if (dy && cur?.classList.contains('blattseite')) return void (cur as HTMLElement).scrollBy({ top: dy * 90 })
     if (arrow && this.tab === 'baum' && cur?.getAttribute('role') === 'tab' && dy > 0) return this.tree!.focus(this.nodeSel ?? 'fb1')
     const list = [...this.layer.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex]')]
     if (!list.length) return

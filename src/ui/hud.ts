@@ -4,6 +4,7 @@ import type { CompanionId, MaterialId, SkillId } from '../sim/types'
 import { ELEMENT_COLORS, SKILL_ELEMENT } from '../render/palette'
 import { SKILLS } from '../data/skills'
 import { icon } from './icons'
+import { formatZahl } from './format'
 
 export interface HudView {
   hp: number; maxHp: number; shield: number
@@ -30,14 +31,6 @@ const MAT_IDS = Object.keys(MATS) as MaterialId[]
 const NAMES: Record<CompanionId, string> = { runa: 'Runa', brumm: 'Brumm' }
 const MARKER_ICON = { siegel: 'stern', anfuehrer: 'krone', ausgang: 'treppe', truhe: 'truhe' } as const
 
-/** Große Zahlen kurz: 12.345 · 1,2 Mio. */
-export function zahl(n: number): string {
-  n = Math.max(0, Math.round(n))
-  if (n < 100000) return n.toLocaleString('de-DE')
-  const [d, s] = n < 1e6 ? [1e3, ' Tsd.'] : n < 1e9 ? [1e6, ' Mio.'] : n < 1e12 ? [1e9, ' Mrd.'] : [1e12, ' Bio.']
-  return (Math.floor((n / d) * 10) / 10).toLocaleString('de-DE') + s
-}
-
 function el(cls: string, parent?: Element, html?: string): HTMLDivElement {
   const e = document.createElement('div')
   e.className = cls
@@ -49,7 +42,7 @@ function el(cls: string, parent?: Element, html?: string): HTMLDivElement {
 // Zwischenspeicher je Element, damit nur Änderungen ins DOM gehen
 type Cached = HTMLElement & { _t?: string | number; _w?: number; _v?: Record<string, number>; _c?: Record<string, boolean> }
 function text(e: Cached, v: string | number) { if (e._t !== v) { e._t = v; e.textContent = String(v) } }
-function num(e: Cached, v: number) { if (e._t !== v) { e._t = v; e.textContent = zahl(v) } }
+function num(e: Cached, v: number) { if (e._t !== v) { e._t = v; e.textContent = formatZahl(v) } }
 function flag(e: Cached, cls: string, on: boolean) {
   const c = (e._c ??= {})
   if (c[cls] !== on) { c[cls] = on; e.classList.toggle(cls, on) }
@@ -144,7 +137,8 @@ export class Hud {
     this.dodgeBox = el('hud-ausweichen', row, `<div class="pips"></div><kbd>Leertaste</kbd><small>Ausweichen</small>`)
     this.slotBox = el('hud-slots', row)
 
-    this.toasts = el('hud-meldungen', r)
+    // eigene Ebene: Meldungen bleiben auch bei ausgeblendetem HUD und über Menüs sichtbar
+    this.toasts = el('hud-meldungen', el('toastlage', root))
     this.bannerBox = el('hud-banner aus', r)
   }
 
@@ -178,7 +172,7 @@ export class Hud {
     num(this.hpMax, Math.ceil(v.maxHp))
     const sh = Math.ceil(v.shield)
     const em = this.shieldNum as Cached
-    if (em._w !== sh) { em._w = sh; em.textContent = sh > 0 ? ` +${zahl(sh)}` : '' }
+    if (em._w !== sh) { em._w = sh; em.textContent = sh > 0 ? ` +${formatZahl(sh)}` : '' }
     cssVar(this.hp, '--f', frac(v.hp, v.maxHp))
     cssVar(this.hp, '--s', frac(v.shield, v.maxHp))
     const low = v.hp > 0 && v.hp < v.maxHp * 0.3

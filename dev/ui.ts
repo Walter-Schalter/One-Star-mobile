@@ -137,10 +137,16 @@ if (['menu', 'dialog', 'vorspann', 'transfer', 'kaputt'].includes(s)) {
       sv.stats = { kills: end ? 1234567 : 3120, tode: 3, mauern: 214, maxTreffer: end ? 4.2e7 : 812 }
       sv.spielzeit = end ? 21000 : 2400
     }
+    if (q.has('tot')) sv.next = null
+    if (q.has('gesehen')) sv.flags.push('vorspann', ...q.get('gesehen')!.split(',').filter(Boolean))
+    const hud = q.has('toast') ? new Hud(root) : null
+    hud?.show(false)
     const menu = new Menu(root, t => log.push(t))
     const session = new Session(sv)
     ;(window as any).menu = menu
     ;(window as any).session = session
     menu.open(session, { where: (q.get('wo') ?? 'lager') as any, tab: (q.get('tab') ?? 'baum') as any, onClose: () => log.push('close'), onChange: () => log.push('change'), onFloor: n => log.push('floor' + n), onTalk: c => log.push('talk ' + c) })
+    hud?.toast('<b>Neu:</b> Rezept gefunden', 'neu')
+    hud?.toast('Stufe <b>13</b> erreicht', 'stufe')
   })
 }

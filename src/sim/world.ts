@@ -488,7 +488,7 @@ export class World {
     }
     if (kill) {
       const over = -e.hp / e.maxHp
-      if (this.has('sw4') && over > 0.5 && !o.dot && !o.noCombo) {
+      if (this.has('sw4') && over > 0.02 && !o.dot && !o.noCombo) {
         // Überschlag: überschüssiger Schaden springt weiter
         let best: Enemy | null = null, bd = 16
         for (const q of this.near(e.x, e.z, 4)) { const d = this.d2(q.x, q.z, e.x, e.z); if (q !== e && !q.dead && d < bd) { bd = d; best = q } }

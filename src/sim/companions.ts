@@ -216,6 +216,12 @@ function brumm(w: World, c: Companion, m: Mind): void {
   const reach = 2.4 * g
   if (e) moveTo(w, c, e.x, e.z, c.giant ? 7 : 6, reach + e.r - 0.5)
   else moveTo(w, c, h.x + Math.cos(h.dir) * 2.6, h.z + Math.sin(h.dir) * 2.6, w.d2(c.x, c.z, h.x, h.z) > 49 ? 9.5 : 6, 1.2)
+  // Felswurf und Steinschild brauchen keinen Gegner in der Nähe
+  if (w.mate('brumm', 'br1') && ready(m, 'fels', 5)) {
+    const t = pick(w, h.x, h.z, 16, (q) => w.near(q.x, q.z, 2.6).length - (w.d2(q.x, q.z, c.x, c.z) < 16 ? 9 : 0))
+    if (t) { c.attackT = 0.35; const life = 0.75, p = w.shoot('fels', c.x, c.z, 0, 0, 5.5 * g, { life, r: 3, element: 'stein', size: 1.4, src: 'brumm' }); if (p) { p.vx = (t.x - c.x) / life; p.vz = (t.z - c.z) / life } }
+  }
+  if (w.mate('brumm', 'br3') && h.hp < w.build.maxHp * 0.4 && ready(m, 'schild', 18)) { h.shield = Math.max(h.shield, w.build.maxHp * 0.4); shine(w, c, 'schild', h.x, h.z) }
   if (!e) return
   const d = Math.sqrt(w.d2(e.x, e.z, c.x, c.z)) - e.r
   if (c.attackCd <= 0 && d < reach) {
@@ -234,11 +240,6 @@ function brumm(w: World, c: Companion, m: Mind): void {
     })
   }
   if (c.skillCd <= 0 && w.near(c.x, c.z, 4.6).length >= 4) { c.skillCd = c.giant ? 3 : 7; stomp(w, c, m) }
-  if (w.mate('brumm', 'br1') && ready(m, 'fels', 5)) {
-    const t = pick(w, h.x, h.z, 14, (q) => w.near(q.x, q.z, 2.6).length - (w.d2(q.x, q.z, c.x, c.z) < 16 ? 9 : 0))
-    if (t) { c.attackT = 0.35; const life = 0.75, p = w.shoot('fels', c.x, c.z, 0, 0, 5.5 * g, { life, r: 3, element: 'stein', size: 1.4, src: 'brumm' }); if (p) { p.vx = (t.x - c.x) / life; p.vz = (t.z - c.z) / life } }
-  }
-  if (w.mate('brumm', 'br3') && h.hp < w.build.maxHp * 0.4 && ready(m, 'schild', 18)) { h.shield = Math.max(h.shield, w.build.maxHp * 0.4); shine(w, c, 'schild', h.x, h.z) }
   if (w.mate('brumm', 'br6') && w.near(c.x, c.z, 7).length >= 9 && ready(m, 'lawine', 12)) { m.roll = 1.9; const a = Math.atan2(e.z - c.z, e.x - c.x); m.rx = Math.cos(a); m.rz = Math.sin(a) }
 }
 /** Richtung zur nächsten offenen Turmkante, falls nah. */

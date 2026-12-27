@@ -31,7 +31,7 @@ export const TREE: TreeNode[] = [
   n('sg2', 'sog', 'Trümmerring', 'Der Sog reißt Mauern heraus. Die Brocken kreisen und zermalmen Gegner.', ['sg1']),
   n('sg3', 'sog', 'Leine', 'Der Sog folgt deiner Maus.', ['sg1']),
   n('sg4', 'sog', 'Zwillingssog', 'Du wirfst zwei Kerne, die sich anziehen und zu einem riesigen verschmelzen.', ['sg3']),
-  n('sg5', 'sog', 'Fundgrube', 'Der Sog zieht auch Beute ein. Wer darin stirbt, lässt mehr Materialien fallen.', ['sg2']),
+  n('sg5', 'sog', 'Fundgrube', 'Der Sog reißt auch Beute los, sie fliegt zu dir. Wer darin stirbt, lässt mehr Materialien fallen.', ['sg2']),
   n('ph1', 'phasensprung', 'Risslinie', 'Zwischen Start und Ziel bleibt ein Riss, der alles zerschneidet.'),
   n('ph2', 'phasensprung', 'Doppelsprung', 'Nach einem Sprung kannst du sofort ein zweites Mal springen.', ['ph1']),
   n('ph3', 'phasensprung', 'Nachbild', 'Am Start bleibt ein Abbild, das Gegner anlockt und dann zerbirst.', ['ph1']),

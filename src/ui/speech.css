@@ -1,11 +1,11 @@
-.zuruf, .station { position: fixed; z-index: 12; pointer-events: none; font-family: "Segoe UI Variable Text", "Segoe UI", "Trebuchet MS", "Noto Sans", sans-serif; color: #fff3e0; font-size: calc(15 * var(--ui, 1px)); transition: opacity .25s, translate .25s; }
+.zuruf, .station { position: fixed; z-index: 12; pointer-events: none; font-family: "Segoe UI Variable Text", "Segoe UI", "Trebuchet MS", "Noto Sans", sans-serif; color: #fff3e0; font-size: max(12px, calc(15 * var(--ui, 1px))); transition: opacity .25s, translate .25s; }
 .zuruf { left: calc(18 * var(--ui, 1px)); bottom: calc(150 * var(--ui, 1px)); display: flex; align-items: center; gap: calc(10 * var(--ui, 1px)); max-width: calc(360 * var(--ui, 1px)); }
 .zuruf.aus, .station.aus { opacity: 0; }
 .zuruf.aus { translate: -20px 0; }
 .zuruf .kopf { width: calc(62 * var(--ui, 1px)); height: calc(62 * var(--ui, 1px)); flex: none; overflow: hidden; border-radius: 50%; border: 2px solid #ffd27a; background: #2a1c38; }
 .zuruf .kopf svg { width: 100%; height: 100%; display: block; object-fit: cover; }
 .zuruf .satz { background: rgba(24, 15, 34, .86); border-left: 3px solid #ffd27a; padding: calc(8 * var(--ui, 1px)) calc(13 * var(--ui, 1px)); display: flex; flex-direction: column; gap: 2px; line-height: 1.3; }
-.zuruf .satz b { color: #ffd76a; font-size: .84em; letter-spacing: .04em; }
+.zuruf .satz b { color: #ffd76a; font-size: max(12px, .84em); letter-spacing: .04em; }
 .zuruf[data-wer="brumm"] .satz { border-color: #8fd0c0; } .zuruf[data-wer="brumm"] b { color: #8fd0c0; } .zuruf[data-wer="brumm"] .kopf { border-color: #8fd0c0; }
 .zuruf[data-boss="1"] .satz { border-color: #ff5d7a; } .zuruf[data-boss="1"] b { color: #ff8fa3; } .zuruf[data-boss="1"] .kopf { border-color: #ff5d7a; }
 .station { left: 0; top: 0; display: flex; align-items: center; gap: calc(10 * var(--ui, 1px)); background: rgba(24, 15, 34, .88); border: 1px solid #c9984a; padding: calc(8 * var(--ui, 1px)) calc(15 * var(--ui, 1px)); white-space: nowrap; clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px); }

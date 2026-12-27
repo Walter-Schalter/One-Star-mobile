@@ -164,6 +164,8 @@ const scenes: Record<string, () => void> = {
   stoss: () => { hero.thrust = 1; ev({ e: 'cast', skill: 'donnerstoss', x: 0, z: 0, tx: 7, tz: 0, rank: 1 }) },
   geist: () => { hero.avatar = 5; hero.shield = 20 },
   horde: () => horde(),
+  horde300: () => horde(300),
+  kampfviel: () => { for (let i = 0; i < 14; i++) ev({ e: 'explosion', x: Math.cos(i) * (2 + i % 5), z: Math.sin(i * 2) * 4, r: 3.5, element: 'feuer', big: 2 }); field('lava', -4, 1, 4); field('lava', 4, 0, 4); field('lava', 1, -3, 4); tele('kreis', 3, 2, { r: 3 }) },
   treffer: () => {
     for (const e of enemies) if (Math.hypot(e.x - hero.x, e.z - hero.z) < 6) ev({ e: 'hit', x: e.x - O, z: e.z - O, y: 0.5, dmg: 9 + (e.id % 9) * 4, crit: e.id % 9 === 3, element: 'klinge', kill: false, big: false, id: e.id })
     ev({ e: 'streak', n: 128 })
