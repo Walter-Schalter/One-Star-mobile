@@ -155,7 +155,7 @@ function tryFloor(floor: number, seed: number): { grid: Grid; spec: FloorSpec } 
     grid: g,
     spec: {
       floor, start: m(start), exit: m(exitP),
-      hpScale: (def.curse?.id === 'flut' ? 0.55 : 1) * Math.pow(1.04, over), dmgScale: 1,
+      hpScale: (def.curse?.id === 'flut' ? 0.55 : 1) * Math.pow(1.04, over), dmgScale: boss ? 0.8 : 1,
       objective: { kind: def.kind, need: def.need, have: 0, text: def.text, done: false },
       seals: seals.map(m), chests: chests.map((c) => ({ x: c.x * CELL, z: c.z * CELL })),
       leaders: leaders.map((p, i) => ({ ...m(p), ...def.leaders![i] })),
