@@ -1,0 +1,1561 @@
+// Umgebung: baut aus dem Raster den Raum (Mauern, Säulen, Deko, Turmkante, Himmel, Licht) und hält Zerstörung, Wind und Brandspuren.
+import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { CELL, DECO, FLOOR, PILLAR, VOID, WALL, type Grid } from '../sim/grid'
+import type { Element } from '../sim/types'
+import type { Quality } from './quality'
+import type { Grade } from './pipeline'
+import { createMaterial, textureSet, TILE_METERS, type MaterialKind } from './materials'
+
+export type ThemeId = 'abendgarten' | 'sternwarte' | 'nacht'
+
+interface Theme {
+  sun: number; sunIntensity: number; sunDir: [number, number, number]
+  hemiSky: number; hemiGround: number; hemiIntensity: number
+  fill: number; fillIntensity: number
+  skyTop: number; skyHorizon: number; skyLow: number
+  cloudLit: number; cloudShade: number; abyss: number
+  fog: number; fogNear: number; fogFar: number
+  grade: Grade
+}
+
+const THEMES: Record<ThemeId, Theme> = {
+  abendgarten: {
+    sun: 0xffbc74, sunIntensity: 4.2, sunDir: [-0.72, 0.6, 0.34],
+    hemiSky: 0xaab0f4, hemiGround: 0x9a7058, hemiIntensity: 1.25,
+    fill: 0x8a8cff, fillIntensity: 0.5,
+    skyTop: 0x5a52a8, skyHorizon: 0xf0947c, skyLow: 0xb46c9e,
+    cloudLit: 0xffb8a8, cloudShade: 0x8a6aae, abyss: 0x4a3a78,
+    fog: 0xb884b0, fogNear: 34, fogFar: 120,
+    grade: { exposure: 1.0, shadows: 0x7c7e8c, highlights: 0x86817a, saturation: 1.06, contrast: 1.06, vignette: 0.24, bloom: 0.75, threshold: 1.05, ao: 0.8 },
+  },
+  sternwarte: {
+    sun: 0xc9b8ff, sunIntensity: 2.8, sunDir: [-0.5, 0.75, 0.42],
+    hemiSky: 0x6f86e8, hemiGround: 0x3a2e58, hemiIntensity: 1.1,
+    fill: 0x40c8e0, fillIntensity: 0.6,
+    skyTop: 0x141238, skyHorizon: 0x6a4ea8, skyLow: 0x2c2464,
+    cloudLit: 0x9a8ae0, cloudShade: 0x2e2660, abyss: 0x141034,
+    fog: 0x4a3a80, fogNear: 34, fogFar: 115,
+    grade: { exposure: 1.05, shadows: 0x747896, highlights: 0x808088, saturation: 1.05, contrast: 1.08, vignette: 0.28, bloom: 0.85, threshold: 1.0, ao: 0.75 },
+  },
+  nacht: {
+    sun: 0x8aa8ff, sunIntensity: 1.8, sunDir: [-0.45, 0.8, 0.4],
+    hemiSky: 0x4a5ab0, hemiGround: 0x281e3a, hemiIntensity: 1.0,
+    fill: 0xff8a50, fillIntensity: 0.3,
+    skyTop: 0x080a20, skyHorizon: 0x2a2a60, skyLow: 0x141634,
+    cloudLit: 0x4a58a0, cloudShade: 0x14163a, abyss: 0x080a1e,
+    fog: 0x1e2450, fogNear: 34, fogFar: 105,
+    grade: { exposure: 1.1, shadows: 0x747a94, highlights: 0x85807c, saturation: 0.98, contrast: 1.08, vignette: 0.32, bloom: 0.95, threshold: 0.95, ao: 0.7 },
+  },
+}
+
+const SHADOW_SIZE: Record<Quality, number> = { niedrig: 1024, mittel: 1536, hoch: 2048 }
+const LIGHTS: Record<Quality, number> = { niedrig: 0, mittel: 3, hoch: 6 }
+const DEBRIS: Record<Quality, number> = { niedrig: 140, mittel: 280, hoch: 440 }
+const DETAIL: Record<Quality, number> = { niedrig: 0.35, mittel: 0.7, hoch: 1 }
+const PUSHES = 8
+const SHADOW_HALF = 23
+
+// Richtungen 0..3: +x, +z, -x, -z (Drehung um y = -d * 90°)
+const DX = [1, 0, -1, 0], DZ = [0, 1, 0, -1]
+
+// ---------------------------------------------------------------- Zufall und Hilfen
+function rng(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color()
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0)
+
+function mat(x: number, y: number, z: number, ry = 0, sx = 1, sy = sx, sz = sx, rx = 0, rz = 0): THREE.Matrix4 {
+  return new THREE.Matrix4().compose(_v.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz, 'YXZ')), _s.set(sx, sy, sz))
+}
+
+/** Sammelt Teile zu einer Geometrie mit Vertexfarben und Wind-Gewicht. */
+class Builder {
+  private parts: THREE.BufferGeometry[] = []
+  add(g: THREE.BufferGeometry, color: number, m?: THREE.Matrix4, sway: number | ((x: number, y: number, z: number) => number) = 0): this {
+    const geo = g.index ? g.toNonIndexed() : g.clone()
+    if (m) geo.applyMatrix4(m)
+    const p = geo.getAttribute('position')
+    const col = new Float32Array(p.count * 3), sw = new Float32Array(p.count)
+    _c.set(color)
+    for (let i = 0; i < p.count; i++) {
+      col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b
+      sw[i] = typeof sway === 'number' ? sway : sway(p.getX(i), p.getY(i), p.getZ(i))
+    }
+    if (!geo.getAttribute('uv')) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(p.count * 2), 2))
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3))
+    geo.setAttribute('sway', new THREE.BufferAttribute(sw, 1))
+    this.parts.push(geo)
+    return this
+  }
+  /** Quader mit Fase, von min bis max */
+  box(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, color: number, bevel = 0.04): this {
+    return this.add(chamferBox(x1 - x0, y1 - y0, z1 - z0, bevel), color, mat((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))
+  }
+  done(): THREE.BufferGeometry {
+    const g = mergeGeometries(this.parts, false)!
+    for (const p of this.parts) p.dispose()
+    this.parts = []
+    return g
+  }
+}
+
+/** Dreiecke aus Eckpunktlisten, flache Normalen, nach außen orientiert (bezogen auf den Ursprung). */
+function faces(polys: number[][][], outward = true): THREE.BufferGeometry {
+  const pos: number[] = [], nor: number[] = [], uv: number[] = []
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), t = new THREE.Vector3()
+  for (const poly of polys) {
+    for (let i = 1; i < poly.length - 1; i++) {
+      let tri = [poly[0], poly[i], poly[i + 1]]
+      a.fromArray(tri[0]); b.fromArray(tri[1]); c.fromArray(tri[2])
+      n.subVectors(b, a).cross(t.subVectors(c, a))
+      if (n.lengthSq() < 1e-12) continue
+      n.normalize()
+      if (outward && n.dot(t.copy(a).add(b).add(c)) < 0) { tri = [tri[0], tri[2], tri[1]]; n.negate() }
+      for (const p of tri) {
+        pos.push(p[0], p[1], p[2]); nor.push(n.x, n.y, n.z)
+        uv.push(p[3] ?? 0, p[4] ?? 0)
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  return g
+}
+
+function chamferBox(w: number, h: number, d: number, b: number): THREE.BufferGeometry {
+  const x = w / 2, y = h / 2, z = d / 2
+  b = Math.min(b, x * 0.8, y * 0.8, z * 0.8)
+  // je Ecke drei Punkte: auf der x-, y- und z-Fläche
+  const P = (sx: number, sy: number, sz: number, axis: number) =>
+    [sx * (axis === 0 ? x : x - b), sy * (axis === 1 ? y : y - b), sz * (axis === 2 ? z : z - b)]
+  const polys: number[][][] = []
+  for (const s of [-1, 1]) {
+    polys.push([P(s, -1, -1, 0), P(s, 1, -1, 0), P(s, 1, 1, 0), P(s, -1, 1, 0)])
+    polys.push([P(-1, s, -1, 1), P(1, s, -1, 1), P(1, s, 1, 1), P(-1, s, 1, 1)])
+    polys.push([P(-1, -1, s, 2), P(1, -1, s, 2), P(1, 1, s, 2), P(-1, 1, s, 2)])
+  }
+  for (const s of [-1, 1]) for (const t of [-1, 1]) {
+    polys.push([P(-1, s, t, 1), P(1, s, t, 1), P(1, s, t, 2), P(-1, s, t, 2)])
+    polys.push([P(s, -1, t, 0), P(s, 1, t, 0), P(s, 1, t, 2), P(s, -1, t, 2)])
+    polys.push([P(s, t, -1, 0), P(s, t, 1, 0), P(s, t, 1, 1), P(s, t, -1, 1)])
+    for (const u of [-1, 1]) polys.push([P(s, t, u, 0), P(s, t, u, 1), P(s, t, u, 2)])
+  }
+  return faces(polys)
+}
+
+/** Verjüngter Ast entlang von Punkten */
+function limb(pts: THREE.Vector3[], r0: number, r1: number, sides = 6, segs = 8): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(pts)
+  const frames = curve.computeFrenetFrames(segs, false)
+  const ring = (i: number) => {
+    const t = i / segs, c = curve.getPointAt(t), r = r0 + (r1 - r0) * t
+    return Array.from({ length: sides }, (_, k) => {
+      const a = (k / sides) * Math.PI * 2, rr = r * (1 + 0.14 * Math.sin(a * 3 + i * 1.7))
+      return [
+        c.x + (frames.normals[i].x * Math.cos(a) + frames.binormals[i].x * Math.sin(a)) * rr,
+        c.y + (frames.normals[i].y * Math.cos(a) + frames.binormals[i].y * Math.sin(a)) * rr,
+        c.z + (frames.normals[i].z * Math.cos(a) + frames.binormals[i].z * Math.sin(a)) * rr,
+      ]
+    })
+  }
+  const polys: number[][][] = []
+  let prev = ring(0)
+  for (let i = 1; i <= segs; i++) {
+    const cur = ring(i)
+    for (let k = 0; k < sides; k++) {
+      const l = (k + 1) % sides
+      polys.push([prev[k], prev[l], cur[l], cur[k]])
+    }
+    prev = cur
+  }
+  const g = faces(polys, false)
+  g.computeVertexNormals()
+  return g
+}
+
+/** Geschwungenes Pyramidendach: Ringe aus (halbe Breite, Höhe), von unten nach oben */
+function hipRoof(rings: [number, number][]): THREE.BufferGeometry {
+  const polys: number[][][] = []
+  let run = 0
+  for (let i = 0; i < rings.length - 1; i++) {
+    const [s0, y0] = rings[i], [s1, y1] = rings[i + 1]
+    const len = Math.hypot(s0 - s1, y1 - y0)
+    for (let k = 0; k < 4; k++) {
+      const c = Math.cos((k * Math.PI) / 2), s = Math.sin((k * Math.PI) / 2)
+      const P = (half: number, y: number, side: number, v: number) => [half * c - side * half * s, y, half * s + side * half * c, side * half, v]
+      polys.push([P(s0, y0, -1, -run), P(s0, y0, 1, -run), P(s1, y1, 1, -run - len), P(s1, y1, -1, -run - len)])
+    }
+    run += len
+  }
+  // nur die Oberseiten, so orientieren, dass die Normalen nach oben zeigen
+  const g = faces(polys, false)
+  const p = g.getAttribute('position'), n = g.getAttribute('normal')
+  for (let i = 0; i < p.count; i += 3) {
+    if (n.getY(i) >= 0) continue
+    const uv = g.getAttribute('uv')
+    for (let a = 0; a < 2; a++) { const t = uv.getComponent(i + 1, a); uv.setComponent(i + 1, a, uv.getComponent(i + 2, a)); uv.setComponent(i + 2, a, t) }
+    for (let a = 0; a < 3; a++) { const t = p.getComponent(i + 1, a); p.setComponent(i + 1, a, p.getComponent(i + 2, a)); p.setComponent(i + 2, a, t) }
+    for (let k = 0; k < 3; k++) n.setXYZ(i + k, -n.getX(i + k), -n.getY(i + k), -n.getZ(i + k))
+  }
+  return g
+}
+
+/** Gezackter Brocken */
+function rock(r: () => number, size: number): THREE.BufferGeometry {
+  const pts: number[][] = []
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1])
+    pts.push([sx * size * (0.55 + r() * 0.45), sy * size * (0.4 + r() * 0.4), sz * size * (0.55 + r() * 0.45)])
+  const F = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]
+  return faces(F.flatMap((f) => [[pts[f[0]], pts[f[1]], pts[f[2]]], [pts[f[0]], pts[f[2]], pts[f[3]]]]))
+}
+
+// ---------------------------------------------------------------- Farben
+const STONE = 0xb9a797, STONE_DARK = 0x84727a, STONE_LIGHT = 0xd2c0a8, MORTAR = 0x4a3c46
+const WOOD = 0x8a4c38, WOOD_DARK = 0x5a3230, LACQUER = 0xa8392a
+const TILE = 0x676c80, TILE_RIDGE = 0x454458, SLAB = 0x767a90
+
+// ---------------------------------------------------------------- Bausatz Mauern
+function stoneCourses(b: Builder, r: () => number, x0: number, x1: number, half: number, y0: number, rows: number, h: number, skip?: (row: number, i: number) => boolean, split?: (row: number) => number[]): void {
+  const shades = [STONE, STONE, STONE_LIGHT, 0xab9c98, 0xbfa58c]
+  for (let row = 0; row < rows; row++) {
+    const cuts = [x0, ...(split ? split(row) : []), x1]
+    for (let i = 0; i < cuts.length - 1; i++) {
+      if (skip?.(row, i)) continue
+      const j = (r() - 0.5) * 0.06
+      b.box(cuts[i] + 0.012, cuts[i + 1] - 0.012, y0 + row * h + 0.012, y0 + (row + 1) * h - 0.008, -half - j, half + j, shades[(r() * shades.length) | 0], 0.045)
+    }
+  }
+}
+
+function armStone(variant: 'glatt' | 'fenster' | 'bruch', r: () => number): THREE.BufferGeometry {
+  const b = new Builder()
+  b.box(0, 1, 0, 0.3, -0.84, 0.84, STONE_DARK, 0.06)
+  const split = (row: number) => (row % 2 ? [0.46 + (r() - 0.5) * 0.14] : [])
+  if (variant === 'fenster') {
+    stoneCourses(b, r, 0, 1, 0.7, 0.3, 1, 0.42)
+    stoneCourses(b, r, 0, 1, 0.7, 1.54, 1, 0.42)
+    b.box(0.82, 1, 0.72, 1.54, -0.69, 0.69, STONE, 0.04)
+    b.box(0, 0.84, 0.72, 1.54, -0.3, 0.3, MORTAR, 0.02)
+  } else {
+    b.box(0, 1, 0.3, 1.94, -0.62, 0.62, MORTAR, 0)
+    stoneCourses(b, r, 0, 1, 0.7, 0.3, 4, 0.41, variant === 'bruch' ? (row, i) => row === 2 && i === 0 : undefined,
+      variant === 'bruch' ? (row) => (row === 2 ? [0.55] : row % 2 ? [0.4] : []) : split)
+    if (variant === 'bruch') for (let i = 0; i < 4; i++) b.add(rock(r, 0.13 + r() * 0.08), STONE_DARK, mat(0.12 + r() * 0.3, 1.2 + r() * 0.12, (i % 2 ? 1 : -1) * (0.62 + r() * 0.05), r() * 6))
+  }
+  return b.done()
+}
+
+function armWood(): THREE.BufferGeometry {
+  const b = new Builder()
+  b.box(0, 1, 1.94, 2.1, -0.79, 0.79, WOOD, 0.03)
+  // Sparrenköpfe unter der Traufe
+  for (const x of [0.25, 0.75]) b.box(x - 0.06, x + 0.06, 2.1, 2.2, -0.95, 0.95, WOOD_DARK, 0.02)
+  return b.done()
+}
+
+// Dachquerschnitt (|z|, y) vom First zur Traufe, leicht nach innen geschwungen
+const ROOF: [number, number][] = [[0.02, 2.74], [0.3, 2.52], [0.62, 2.33], [0.9, 2.24], [1.06, 2.25]]
+
+function armRoof(): THREE.BufferGeometry {
+  const b = new Builder()
+  for (const side of [-1, 1]) {
+    let run = 0
+    const slab: number[][][] = []
+    for (let i = 0; i < ROOF.length - 1; i++) {
+      const [z0, y0] = ROOF[i], [z1, y1] = ROOF[i + 1], len = Math.hypot(z1 - z0, y1 - y0)
+      slab.push([[0, y0, side * z0, 0, -run], [1, y0, side * z0, 1, -run], [1, y1, side * z1, 1, -run - len], [0, y1, side * z1, 0, -run - len]])
+      // Stirnseiten
+      for (const x of [0, 1]) slab.push([[x, y0, side * z0], [x, y1, side * z1], [x, y1 - 0.08, side * z1], [x, y0 - 0.08, side * z0]])
+      run += len
+      for (const x of [0.125, 0.375, 0.625, 0.875]) {
+        b.add(limb([new THREE.Vector3(x, y0 + 0.025, side * z0), new THREE.Vector3(x, y1 + 0.025, side * z1)], 0.055, 0.055, 4, 1), TILE)
+      }
+    }
+    const [ze, ye] = ROOF[ROOF.length - 1]
+    slab.push([[0, ye, side * ze], [1, ye, side * ze], [1, ye - 0.09, side * ze], [0, ye - 0.09, side * ze]])
+    slab.push([[0, ye - 0.09, side * ze], [1, ye - 0.09, side * ze], [1, 2.12, side * 0.5], [0, 2.12, side * 0.5]])
+    // Orientierung: Normalen weg von der Firstachse
+    const g = faces(slab.map((p) => p.map((q) => [q[0] - 0.5, q[1] - 2.2, q[2], q[3] ?? 0, q[4] ?? 0])))
+    b.add(g, SLAB, mat(0.5, 2.2, 0))
+    // Traufziegel als helle Punkte
+    for (const x of [0.125, 0.375, 0.625, 0.875]) b.add(new THREE.CylinderGeometry(0.064, 0.064, 0.05, 6), STONE_LIGHT, mat(x, ye + 0.01, side * (ze + 0.01), 0, 1, 1, 1, Math.PI / 2))
+  }
+  b.add(new THREE.CylinderGeometry(0.11, 0.11, 1, 8), TILE_RIDGE, mat(0.5, 2.78, 0, 0, 1, 1, 1, 0, Math.PI / 2))
+  b.box(0, 1, 2.66, 2.76, -0.1, 0.1, TILE_RIDGE, 0.02)
+  return b.done()
+}
+
+function postStone(r: () => number): THREE.BufferGeometry {
+  const b = new Builder()
+  b.box(-0.96, 0.96, 0, 0.34, -0.96, 0.96, STONE_DARK, 0.07)
+  b.box(-0.74, 0.74, 0.34, 1.94, -0.74, 0.74, MORTAR, 0)
+  stoneCourses(b, r, -0.83, 0.83, 0.83, 0.34, 4, 0.4, undefined, (row) => (row % 2 ? [-0.1] : [0.22]))
+  return b.done()
+}
+function postWood(): THREE.BufferGeometry {
+  const b = new Builder()
+  b.box(-0.91, 0.91, 1.94, 2.12, -0.91, 0.91, WOOD, 0.03)
+  for (const x of [-0.5, 0, 0.5]) { b.box(x - 0.06, x + 0.06, 2.12, 2.23, -1.04, 1.04, WOOD_DARK, 0.02); b.box(-1.04, 1.04, 2.12, 2.22, x - 0.06, x + 0.06, WOOD_DARK, 0.02) }
+  return b.done()
+}
+const POST_RINGS: [number, number][] = [[1.14, 2.26], [1.1, 2.34], [0.8, 2.45], [0.46, 2.68], [0.13, 3.04]]
+function postRoof(): THREE.BufferGeometry {
+  const b = new Builder()
+  b.add(hipRoof([[1.04, 2.2], ...POST_RINGS]), SLAB)
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    b.add(limb(POST_RINGS.map(([s, y]) => new THREE.Vector3(sx * s, y + 0.02, sz * s)).reverse(), 0.06, 0.09, 5, 6), TILE_RIDGE)
+    b.add(new THREE.ConeGeometry(0.08, 0.24, 5), TILE_RIDGE, mat(sx * 1.17, 2.37, sz * 1.17, 0, 1, 1, 1, sz * 0.7, -sx * 0.7))
+  }
+  b.box(-0.17, 0.17, 2.96, 3.1, -0.17, 0.17, TILE_RIDGE, 0.03)
+  b.add(new THREE.SphereGeometry(0.13, 8, 6), 0x9a8060, mat(0, 3.2, 0))
+  return b.done()
+}
+
+/** Gitter im Fenster-Arm (auf beiden Seiten) */
+function lattice(): { wood: THREE.BufferGeometry; glow: THREE.BufferGeometry } {
+  const w = new Builder(), g = new Builder()
+  for (const s of [-1, 1]) {
+    const z = s * 0.66
+    g.box(0.02, 0.8, 0.76, 1.5, s * 0.31 - 0.015, s * 0.31 + 0.015, 0xffffff, 0)
+    w.box(0, 0.86, 0.68, 0.76, z - 0.08, z + 0.08, WOOD, 0.02)
+    w.box(0, 0.86, 1.5, 1.58, z - 0.08, z + 0.08, WOOD, 0.02)
+    w.box(0.78, 0.86, 0.76, 1.5, z - 0.07, z + 0.07, WOOD, 0.02)
+    for (const x of [0.14, 0.36, 0.58]) w.box(x - 0.028, x + 0.028, 0.76, 1.5, z - 0.03, z + 0.03, WOOD_DARK, 0.01)
+    w.box(0, 0.8, 1.11, 1.17, z - 0.025, z + 0.025, WOOD_DARK, 0.01)
+  }
+  return { wood: w.done(), glow: g.done() }
+}
+
+function leafShape(w: number, l: number): THREE.BufferGeometry {
+  return faces([[[0, 0, 0], [w, 0.012, l * 0.5], [0, 0, l], [-w, 0.012, l * 0.5]]], false)
+}
+
+/** Rankenvorhang an der +z-Seite einer 1 m breiten Fläche, oben an der Traufe hängend */
+function vines(r: () => number): THREE.BufferGeometry {
+  const b = new Builder()
+  const leaf = leafShape(0.075, 0.14)
+  const greens = [0x5a7a3a, 0x6f8c3e, 0x48683a, 0x8a9444]
+  for (let s = 0; s < 6; s++) {
+    const x = 0.08 + r() * 0.84, len = 0.5 + r() * 1.5
+    for (let y = 0; y < len; y += 0.085) {
+      const yy = 2.2 - y
+      b.add(leaf, greens[(r() * 4) | 0], mat(x + Math.sin(y * 5 + s) * 0.09 + (r() - 0.5) * 0.1, yy, 0.86 + r() * 0.1 - y * 0.04, r() * 6.3, 0.9 + r() * 0.6, 1, 1, 1.0 + r() * 0.8, (r() - 0.5)), Math.min(1, y * 0.5) * 0.7)
+    }
+  }
+  return b.done()
+}
+
+function banner(): THREE.BufferGeometry {
+  const b = new Builder()
+  const cloth = (x0: number, x1: number, y0: number, y1: number, z: number, col: number) => {
+    const g = new THREE.PlaneGeometry(x1 - x0, y1 - y0, 3, 8)
+    b.add(g, col, mat((x0 + x1) / 2, (y0 + y1) / 2, z), (_x, y) => Math.max(0, (1.95 - y) / 1.5) * 1.3)
+  }
+  cloth(-0.34, 0.34, 0.55, 1.92, 1.0, 0x35408a)
+  cloth(-0.34, -0.27, 0.55, 1.92, 1.006, 0xd8a85a)
+  cloth(0.27, 0.34, 0.55, 1.92, 1.006, 0xd8a85a)
+  const sun = new THREE.CircleGeometry(0.17, 14)
+  b.add(sun, 0xf0c470, mat(0, 1.45, 1.012), 0.45)
+  b.add(new THREE.CircleGeometry(0.09, 10), 0x35408a, mat(0.05, 1.49, 1.018), 0.42)
+  b.add(new THREE.CylinderGeometry(0.035, 0.035, 0.86, 6), WOOD_DARK, mat(0, 1.95, 0.99, 0, 1, 1, 1, 0, Math.PI / 2))
+  return b.done()
+}
+
+// ---------------------------------------------------------------- Säule und Deko
+function pillarStone(): THREE.BufferGeometry {
+  const b = new Builder()
+  b.box(-0.9, 0.9, 0, 0.26, -0.9, 0.9, STONE_DARK, 0.07)
+  b.box(-0.68, 0.68, 0.26, 0.5, -0.68, 0.68, STONE, 0.06)
+  b.add(new THREE.CylinderGeometry(0.46, 0.58, 0.3, 8), STONE_LIGHT, mat(0, 0.64, 0))
+  return b.done()
+}
+function pillarWood(): THREE.BufferGeometry {
+  const b = new Builder()
+  b.add(new THREE.CylinderGeometry(0.34, 0.39, 2.0, 12), LACQUER, mat(0, 1.75, 0))
+  // Kapitell: gekreuzte Konsolen
+  b.box(-0.46, 0.46, 2.72, 2.86, -0.46, 0.46, WOOD, 0.04)
+  b.box(-0.8, 0.8, 2.86, 3.0, -0.16, 0.16, LACQUER, 0.04)
+  b.box(-0.16, 0.16, 2.86, 3.0, -0.8, 0.8, LACQUER, 0.04)
+  b.box(-0.62, 0.62, 3.0, 3.12, -0.62, 0.62, WOOD_DARK, 0.03)
+  // Laternenarme nach Süden
+  b.box(-0.05, 0.05, 2.5, 2.6, 0.3, 0.95, WOOD_DARK, 0.01)
+  return b.done()
+}
+function pillarTrim(): THREE.BufferGeometry {
+  const b = new Builder()
+  for (const y of [0.86, 2.55]) b.add(new THREE.CylinderGeometry(0.42, 0.42, 0.11, 12), 0xd9a860, mat(0, y, 0))
+  b.add(new THREE.SphereGeometry(0.16, 10, 8), 0xd9a860, mat(0, 3.82, 0))
+  b.add(new THREE.CylinderGeometry(0.015, 0.015, 0.2, 4), 0x6a5040, mat(0, 2.44, 0.9))
+  for (const y of [1.8, 2.36]) b.add(new THREE.CylinderGeometry(0.13, 0.13, 0.06, 10), 0x6a5040, mat(0, y, 0.9))
+  return b.done()
+}
+function pillarRoof(): THREE.BufferGeometry {
+  return new Builder().add(hipRoof([[0.6, 3.12], [0.72, 3.18], [0.46, 3.34], [0.22, 3.54], [0.08, 3.74]]), SLAB).done()
+}
+function pillarLamp(): THREE.BufferGeometry {
+  const b = new Builder()
+  b.add(new THREE.SphereGeometry(0.25, 12, 8), 0xffffff, mat(0, 2.08, 0.9, 0, 1, 1.15, 1))
+  return b.done()
+}
+
+function lanternStone(r: () => number): { stone: THREE.BufferGeometry; glow: THREE.BufferGeometry } {
+  const b = new Builder(), g = new Builder()
+  b.add(new THREE.CylinderGeometry(0.5, 0.62, 0.24, 6), STONE_DARK, mat(0, 0.12, 0))
+  b.add(new THREE.CylinderGeometry(0.19, 0.27, 0.76, 6), STONE, mat(0, 0.62, 0))
+  b.add(new THREE.CylinderGeometry(0.5, 0.3, 0.2, 6), STONE_LIGHT, mat(0, 1.1, 0))
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(sx * 0.27 - 0.06, sx * 0.27 + 0.06, 1.2, 1.62, sz * 0.27 - 0.06, sz * 0.27 + 0.06, STONE, 0.02)
+  g.box(-0.23, 0.23, 1.21, 1.6, -0.23, 0.23, 0xffffff, 0.02)
+  b.add(hipRoof([[0.56, 1.62], [0.62, 1.72], [0.4, 1.82], [0.18, 1.98], [0.08, 2.06]]), STONE_DARK)
+  b.add(new THREE.SphereGeometry(0.11, 8, 6), STONE, mat(0, 2.14, 0))
+  for (let i = 0; i < 4; i++) b.add(rock(r, 0.1 + r() * 0.08), 0x8a9060, mat((r() - 0.5) * 1.3, 0.04, (r() - 0.5) * 1.3, r() * 6))
+  return { stone: b.done(), glow: g.done() }
+}
+
+function planter(r: () => number): THREE.BufferGeometry {
+  const b = new Builder()
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2
+    b.add(chamferBox(0.52, 0.34 + r() * 0.05, 0.24, 0.06), i % 2 ? STONE : STONE_DARK, mat(Math.cos(a) * 0.82, 0.17, Math.sin(a) * 0.82, -a + Math.PI / 2))
+  }
+  return b.done()
+}
+function soil(): THREE.BufferGeometry {
+  return new Builder().add(new THREE.CylinderGeometry(0.78, 0.82, 0.22, 10), 0xffffff, mat(0, 0.11, 0)).done()
+}
+
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
+/** Kirschbaum: liefert Holz und die Ansatzpunkte der Blütenbüschel */
+function cherryTree(r: () => number): { wood: THREE.BufferGeometry; tips: THREE.Vector3[] } {
+  const b = new Builder(), tips: THREE.Vector3[] = []
+  const bark = 0x6a4540
+  const fork = V(0.18, 1.65, -0.08)
+  b.add(limb([V(0, 0.1, 0), V(-0.14, 0.7, 0.07), V(0.04, 1.2, 0.02), fork], 0.3, 0.19, 7, 8), bark)
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.57 + r()
+    b.add(limb([V(Math.cos(a) * 0.55, 0.14, Math.sin(a) * 0.55), V(Math.cos(a) * 0.2, 0.3, Math.sin(a) * 0.2), V(0, 0.6, 0)], 0.05, 0.14, 5, 4), bark)
+  }
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + r() * 0.8
+    const reach = 0.85 + r() * 0.55, h = 2.55 + r() * 0.95
+    const end = V(fork.x + Math.cos(a) * reach, h, fork.z + Math.sin(a) * reach)
+    const mid = V(fork.x + Math.cos(a) * reach * 0.45, fork.y + (h - fork.y) * 0.7, fork.z + Math.sin(a) * reach * 0.45)
+    b.add(limb([fork, mid, end], 0.13, 0.03, 5, 6), bark)
+    const side = V(mid.x + Math.cos(a + 1.4) * 0.55, mid.y + 0.45, mid.z + Math.sin(a + 1.4) * 0.55)
+    b.add(limb([mid, side], 0.06, 0.02, 4, 3), bark)
+    tips.push(end, side, mid.clone().lerp(end, 0.6).add(V(0, 0.25, 0)))
+  }
+  tips.push(V(fork.x, 3.4, fork.z), V(fork.x - 0.3, 3.0, fork.z + 0.4))
+  return { wood: b.done(), tips }
+}
+
+/** Blütenbüschel: viele kleine Blütenblätter in einer Kugelschale */
+function blossomClump(r: () => number): THREE.BufferGeometry {
+  const b = new Builder()
+  const petal = faces([[[0, 0, -0.085], [0.07, 0.015, -0.01], [0.03, 0, 0.075], [-0.03, 0, 0.075], [-0.07, 0.015, -0.01]]], false)
+  const tones = [0xffc4d8, 0xffdbe6, 0xf59cbc, 0xffe9ee, 0xfbb4cc]
+  for (let i = 0; i < 90; i++) {
+    const a = r() * Math.PI * 2, z = r() * 2 - 1, rad = 0.22 + Math.sqrt(r()) * 0.26
+    const s = Math.sqrt(1 - z * z)
+    const y = z * rad * 0.72
+    b.add(petal, y < -0.1 ? 0xd87aa4 : tones[(r() * tones.length) | 0], mat(Math.cos(a) * s * rad, y, Math.sin(a) * s * rad, r() * 6.3, 0.8 + r() * 0.7, 1, 1, (r() - 0.3) * 1.4, (r() - 0.5) * 1.4), 0.45 + r() * 0.3)
+  }
+  // Normalen nach außen/oben biegen: weiche Beleuchtung der ganzen Krone
+  const g = b.done(), p = g.getAttribute('position'), n = g.getAttribute('normal')
+  for (let i = 0; i < p.count; i++) {
+    _v.fromBufferAttribute(p, i).normalize(); _v.y += 0.55; _v.normalize()
+    n.setXYZ(i, _v.x, _v.y, _v.z)
+  }
+  return g
+}
+
+function vaseSet(r: () => number): { stone: THREE.BufferGeometry; metal: THREE.BufferGeometry; wood: THREE.BufferGeometry; tips: THREE.Vector3[] } {
+  const b = new Builder(), m = new Builder(), w = new Builder()
+  b.box(-0.55, 0.55, 0, 0.2, -0.55, 0.55, STONE_DARK, 0.05)
+  b.box(-0.42, 0.42, 0.2, 0.46, -0.42, 0.42, STONE_LIGHT, 0.05)
+  const prof = [[0.05, 0], [0.24, 0.01], [0.22, 0.08], [0.4, 0.3], [0.45, 0.52], [0.36, 0.76], [0.18, 0.92], [0.17, 1.02], [0.28, 1.14], [0.2, 1.15], [0.12, 1.02]]
+  m.add(new THREE.LatheGeometry(prof.map(([x, y]) => new THREE.Vector2(x, y)), 16), 0xd09a58, mat(0, 0.46, 0))
+  for (const [y, rad] of [[0.62, 0.34], [1.22, 0.38]] as const) m.add(new THREE.TorusGeometry(rad, 0.035, 5, 18), 0xf0c478, mat(0, 0.46 + y * 0.72, 0, 0, 1, 1, 1, Math.PI / 2))
+  for (const s of [-1, 1]) m.add(new THREE.TorusGeometry(0.14, 0.035, 5, 10), 0xf0c478, mat(s * 0.36, 1.26, 0))
+  const tips: THREE.Vector3[] = []
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.2 + r(), end = V(Math.cos(a) * 0.5, 2.05 + r() * 0.4, Math.sin(a) * 0.5)
+    w.add(limb([V(0, 1.45, 0), V(end.x * 0.3, 1.85, end.z * 0.3), end], 0.045, 0.015, 4, 5), 0x6a4540)
+    tips.push(end)
+  }
+  return { stone: b.done(), metal: m.done(), wood: w.done(), tips }
+}
+
+// ---------------------------------------------------------------- Turmkante
+function edgeStone(r: () => number): THREE.BufferGeometry {
+  // Kante bei x = 1 (Zellrand), nach +x gerichtet, 2 m entlang z
+  const b = new Builder()
+  for (const [z0, z1] of [[-1, 0.02], [0.02, 1]]) {
+    b.box(0.55, 1.36, -0.3, 0.02 - r() * 0.01, z0 + 0.01, z1 - 0.01, STONE_LIGHT, 0.07)
+    b.box(0.6, 1.18, -0.58, -0.3, z0 + 0.01, z1 - 0.01, STONE_DARK, 0.05)
+  }
+  // Fundament in Lagen, nach unten dunkler
+  const tones = [0xa08c90, 0x8c7a88, 0x786a82, 0x665a7a, 0x564c70, 0x484066]
+  let y = -0.58
+  for (let row = 0; row < 12; row++) {
+    const h = 0.55 + row * 0.09, cut = row % 2 ? 0 : 0.45
+    for (const [z0, z1] of [[-1, cut], [cut, 1]]) b.box(0.3, 1.0 + (r() - 0.5) * 0.07 + (row > 8 ? 0.25 : 0), y - h + 0.03, y, z0 + 0.015, z1 - 0.015, tones[Math.min(5, row >> 1)], 0.06)
+    y -= h
+  }
+  b.box(0.5, 1.22, -3.5, -3.2, -1, 1, STONE_DARK, 0.06)
+  b.box(0.9, 1.2, -9, -0.6, -0.22, 0.22, 0x7a6880, 0.07)
+  return b.done()
+}
+function edgeWood(): THREE.BufferGeometry {
+  const b = new Builder()
+  for (const z of [-0.6, 0.6]) {
+    b.box(0.8, 1.58, -0.86, -0.62, z - 0.13, z + 0.13, WOOD, 0.03)
+    b.add(chamferBox(0.16, 0.9, 0.16, 0.03), WOOD_DARK, mat(1.22, -1.18, z, 0, 1, 1, 1, 0, -0.72))
+  }
+  b.box(1.36, 1.52, -0.62, -0.5, -1, 1, WOOD_DARK, 0.02)
+  return b.done()
+}
+/** niedriger Rest einer Brüstung am offenen Rand */
+function curb(r: () => number): THREE.BufferGeometry {
+  const b = new Builder()
+  b.box(1.0, 1.28, 0, 0.16, -0.98, -0.06, STONE, 0.04)
+  b.box(1.02, 1.26, 0, 0.13 + r() * 0.04, 0.05, 0.9, STONE_DARK, 0.04)
+  b.box(0.98, 1.3, 0, 0.5, 0.86, 1.1, STONE_LIGHT, 0.05)
+  b.box(0.95, 1.33, 0.5, 0.6, 0.83, 1.13, STONE_DARK, 0.03)
+  return b.done()
+}
+
+function stump(r: () => number): THREE.BufferGeometry {
+  // ragt von der Zellmitte 0.7 m nach +x, treppig abgebrochen
+  const b = new Builder()
+  b.box(-0.05, 0.85, 0, 0.3, -0.84, 0.84, STONE_DARK, 0.06)
+  const lens = [0.82, 0.55, 0.3, 0.08]
+  for (let row = 0; row < 4; row++) {
+    b.box(-0.02, lens[row] * (0.85 + r() * 0.2), 0.31 + row * 0.41, 0.3 + (row + 1) * 0.41, -0.68, 0.68, row % 2 ? STONE : STONE_LIGHT, 0.06)
+    b.add(rock(r, 0.17), row % 2 ? STONE_DARK : STONE, mat(lens[row], 0.36 + row * 0.41, (r() - 0.5) * 0.9, r() * 6))
+  }
+  return b.done()
+}
+function rubble(r: () => number): THREE.BufferGeometry {
+  const b = new Builder()
+  for (let i = 0; i < 16; i++) {
+    const s = 0.09 + r() * r() * 0.3, a = r() * 6.3, d = Math.sqrt(r()) * 0.95
+    b.add(rock(r, s), [STONE, STONE_DARK, STONE_LIGHT, 0x8a7a80][(r() * 4) | 0], mat(Math.cos(a) * d, s * 0.3, Math.sin(a) * d, r() * 6, 1, 1, 1, r() - 0.5, r() - 0.5))
+  }
+  for (let i = 0; i < 3; i++) b.add(chamferBox(0.5, 0.07, 0.3, 0.02), TILE, mat((r() - 0.5) * 1.4, 0.08, (r() - 0.5) * 1.4, r() * 6, 1, 1, 1, r() * 0.4, r() * 0.4))
+  b.add(chamferBox(1.0, 0.12, 0.14, 0.03), WOOD, mat((r() - 0.5) * 0.5, 0.14, (r() - 0.5) * 0.5, r() * 6, 1, 1, 1, 0, 0.12))
+  return b.done()
+}
+function grassTuft(r: () => number): THREE.BufferGeometry {
+  const b = new Builder()
+  for (let i = 0; i < 9; i++) {
+    const h = 0.14 + r() * 0.24, w = 0.022 + r() * 0.012, lean = (r() - 0.5) * 0.18, lz = (r() - 0.5) * 0.18
+    const g = faces([[[-w, 0, 0], [w, 0, 0], [w * 0.6 + lean * 0.4, h * 0.6, lz * 0.4], [-w * 0.6 + lean * 0.4, h * 0.6, lz * 0.4]], [[-w * 0.6 + lean * 0.4, h * 0.6, lz * 0.4], [w * 0.6 + lean * 0.4, h * 0.6, lz * 0.4], [lean, h, lz]]], false)
+    const n = g.getAttribute('normal')
+    for (let k = 0; k < n.count; k++) n.setXYZ(k, 0, 1, 0)
+    b.add(g, [0x8a9446, 0xa3a04e, 0x6e8040, 0xb8a458][(r() * 4) | 0], mat((r() - 0.5) * 0.22, 0, (r() - 0.5) * 0.22, r() * 3), (_x, y) => y * 1.6)
+  }
+  return b.done()
+}
+
+// ---------------------------------------------------------------- Texturen für Flecken und Leuchten
+function glowTexture(): THREE.DataTexture {
+  const n = 64, d = new Uint8Array(n * n * 4)
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const r = Math.hypot((x + 0.5) / n - 0.5, (y + 0.5) / n - 0.5) * 2, v = Math.pow(Math.max(0, 1 - r), 2.2) * 255
+    d.set([255, 255, 255, v], (y * n + x) * 4)
+  }
+  const t = new THREE.DataTexture(d, n, n)
+  t.magFilter = t.minFilter = THREE.LinearFilter
+  t.needsUpdate = true
+  return t
+}
+/** 4 Kacheln nebeneinander: Brand, Reif, Risse, Raum */
+function scorchTexture(): THREE.DataTexture {
+  const n = 128, d = new Uint8Array(n * 4 * n * 4), r = rng(99)
+  // verzweigte Risse als Streckenzüge
+  const segs: [number, number, number, number, number][] = []
+  const crack = (x: number, y: number, a: number, len: number, width: number) => {
+    for (let l = 0; l < len; l += 0.11) {
+      a += (r() - 0.5) * 1.1
+      const nx = x + Math.cos(a) * 0.11, ny = y + Math.sin(a) * 0.11
+      segs.push([x, y, nx, ny, width * (1 - (l / len) * 0.75)])
+      x = nx; y = ny
+      if (width > 0.018 && r() < 0.22) crack(x, y, a + (r() < 0.5 ? -1 : 1), (len - l) * 0.55, width * 0.55)
+    }
+  }
+  for (let i = 0; i < 6; i++) crack(0, 0, (i / 6) * 6.283 + r() * 0.7, 0.5 + r() * 0.35, 0.034)
+  const lineAt = (u: number, v: number) => {
+    let best = 0
+    for (const [x0, y0, x1, y1, wd] of segs) {
+      const dx = x1 - x0, dy = y1 - y0
+      const h = Math.max(0, Math.min(1, ((u - x0) * dx + (v - y0) * dy) / (dx * dx + dy * dy)))
+      best = Math.max(best, 1 - Math.hypot(u - x0 - dx * h, v - y0 - dy * h) / wd)
+    }
+    return best
+  }
+  const noise = (x: number, y: number) => Math.sin(x * 13 + Math.sin(y * 17) * 2) * Math.sin(y * 11 + Math.sin(x * 7) * 2)
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = ((x + 0.5) / n) * 2 - 1, v = ((y + 0.5) / n) * 2 - 1
+    const rad = Math.hypot(u, v), nz = noise(u, v) * 0.6 + noise(u * 3.1, v * 2.7) * 0.4
+    const edge = Math.max(0, 1 - rad), line = lineAt(u, v)
+    for (let tile = 0; tile < 4; tile++) {
+      let col: number[], a: number
+      if (tile === 0) {
+        a = Math.min(1, Math.max(0, (0.82 - rad + nz * 0.25) * 1.9)) * (0.7 + nz * 0.15)
+        col = rad < 0.4 + nz * 0.12 ? [24, 15, 18] : [56, 32, 28]
+        if (line > 0.45 && rad < 0.42) { col = [190, 80, 30]; a *= 0.8 }
+      } else if (tile === 1) {
+        a = Math.min(1, Math.max(0, (0.88 - rad + nz * 0.25) * 1.8)) * (0.42 + 0.25 * noise(u * 4, v * 4)) + line * 0.35 * edge
+        col = [196, 232, 255]
+      } else if (tile === 2) {
+        a = line * 0.9 + Math.max(0, 0.4 - rad + nz * 0.1) * 0.8
+        col = [34, 24, 30]
+      } else {
+        const ring = Math.max(0, 1 - Math.abs(rad - 0.68 - nz * 0.02) / 0.05)
+        a = Math.max(ring * 0.75, line * 0.75, Math.max(0, 0.65 - rad + nz * 0.1))
+        col = ring > 0.3 || line > 0.5 ? [170, 105, 245] : [40, 18, 64]
+      }
+      d.set([col[0], col[1], col[2], Math.min(1, a) * 255], (y * n * 4 + tile * n + x) * 4)
+    }
+  }
+  const t = new THREE.DataTexture(d, n * 4, n)
+  t.magFilter = THREE.LinearFilter
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.generateMipmaps = true
+  t.colorSpace = THREE.SRGBColorSpace
+  t.needsUpdate = true
+  return t
+}
+
+// ---------------------------------------------------------------- Instanz-Sammler
+interface Ref { batch: Batch; index: number }
+class Batch {
+  mesh!: THREE.InstancedMesh
+  readonly matrices: THREE.Matrix4[] = []
+  private colors: number[] = []
+  private hidden = new Set<number>()
+  constructor(readonly geo: THREE.BufferGeometry, readonly material: THREE.Material, readonly cast = true, readonly receive = true) {}
+  add(m: THREE.Matrix4, color = 0xffffff, visible = true): Ref {
+    const index = this.matrices.length
+    this.matrices.push(m); this.colors.push(color)
+    if (!visible) this.hidden.add(index)
+    return { batch: this, index }
+  }
+  create(parent: THREE.Object3D): void {
+    if (!this.matrices.length) { this.geo.dispose(); return }
+    const m = new THREE.InstancedMesh(this.geo, this.material, this.matrices.length)
+    this.matrices.forEach((mx, i) => { m.setMatrixAt(i, this.hidden.has(i) ? ZERO : mx); m.setColorAt(i, _c.set(this.colors[i])) })
+    m.castShadow = this.cast; m.receiveShadow = this.receive
+    m.frustumCulled = false
+    this.mesh = m
+    parent.add(m)
+  }
+  show(index: number, on: boolean): void {
+    if (!this.mesh) return
+    this.mesh.setMatrixAt(index, on ? this.matrices[index] : ZERO)
+    this.mesh.instanceMatrix.needsUpdate = true
+  }
+}
+
+// ---------------------------------------------------------------- Punktlichter für Effekte
+export class LightPool {
+  private lights: THREE.PointLight[] = []
+  private life: number[] = []
+  private dur: number[] = []
+  private peak: number[] = []
+  constructor(private scene: THREE.Scene, n: number) { this.resize(n) }
+  resize(n: number): void {
+    while (this.lights.length > n) { const l = this.lights.pop()!; this.scene.remove(l); l.dispose() }
+    while (this.lights.length < n) {
+      const l = new THREE.PointLight(0xffffff, 0, 14, 1.6)
+      this.scene.add(l); this.lights.push(l)
+    }
+    this.life.length = this.dur.length = this.peak.length = n
+    this.life.fill(0); this.dur.fill(1); this.peak.fill(0)
+  }
+  /** kurzes Aufleuchten; ohne freies Licht wird das schwächste ersetzt */
+  flashLight(x: number, y: number, z: number, color: number, intensity: number, dur: number): void {
+    let best = -1, weakest = Infinity
+    for (let i = 0; i < this.lights.length; i++) {
+      const v = this.life[i] > 0 ? this.lights[i].intensity : 0
+      if (v < weakest) { weakest = v; best = i }
+    }
+    if (best < 0 || weakest > intensity) return
+    const l = this.lights[best]
+    l.position.set(x, y, z); l.color.set(color); l.intensity = intensity
+    this.life[best] = this.dur[best] = Math.max(0.01, dur); this.peak[best] = intensity
+  }
+  update(dt: number): void {
+    for (let i = 0; i < this.lights.length; i++) {
+      if (this.life[i] <= 0) continue
+      this.life[i] -= dt
+      const k = Math.max(0, this.life[i] / this.dur[i])
+      this.lights[i].intensity = this.peak[i] * k * k
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Trümmer
+class Debris {
+  readonly mesh: THREE.InstancedMesh
+  private max: number
+  private d: Float32Array // x y z vx vy vz rx ry rz wx wz size life
+  private next = 0
+  constructor(geo: THREE.BufferGeometry, material: THREE.Material, max: number) {
+    this.max = max
+    this.d = new Float32Array(max * 13)
+    this.mesh = new THREE.InstancedMesh(geo, material, max)
+    this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = false
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    for (let i = 0; i < max; i++) { this.mesh.setMatrixAt(i, ZERO); this.mesh.setColorAt(i, _c.set(0xffffff)) }
+  }
+  spawn(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, color: number): void {
+    const i = this.next; this.next = (this.next + 1) % this.max
+    const d = this.d, o = i * 13
+    d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = vx; d[o + 4] = vy; d[o + 5] = vz
+    d[o + 6] = x * 3; d[o + 7] = z * 5; d[o + 8] = y * 7; d[o + 9] = vz * 2.5; d[o + 10] = -vx * 2.5
+    d[o + 11] = size; d[o + 12] = life
+    this.mesh.setColorAt(i, _c.set(color))
+    this.mesh.instanceColor!.needsUpdate = true
+  }
+  update(dt: number, onGround: (x: number, z: number) => boolean): void {
+    const d = this.d
+    let dirty = false
+    for (let i = 0; i < this.max; i++) {
+      const o = i * 13
+      if (d[o + 12] <= 0) continue
+      d[o + 12] -= dt
+      const size = d[o + 11], rest = size * 0.5
+      const moving = d[o + 3] !== 0 || d[o + 4] !== 0 || d[o + 5] !== 0
+      if (moving) {
+        d[o + 4] -= 22 * dt
+        d[o] += d[o + 3] * dt; d[o + 1] += d[o + 4] * dt; d[o + 2] += d[o + 5] * dt
+        d[o + 6] += d[o + 9] * dt; d[o + 8] += d[o + 10] * dt
+        if (d[o + 1] < rest && d[o + 1] > -0.6 && d[o + 4] < 0 && onGround(d[o], d[o + 2])) {
+          d[o + 1] = rest
+          d[o + 4] *= -0.32; d[o + 3] *= 0.55; d[o + 5] *= 0.55; d[o + 9] *= 0.4; d[o + 10] *= 0.4
+          if (d[o + 4] < 1.2) {
+            d[o + 4] = 0
+            if (Math.abs(d[o + 3]) + Math.abs(d[o + 5]) < 0.6) {
+              d[o + 3] = d[o + 5] = 0
+              // flach hinlegen
+              d[o + 6] = 0; d[o + 8] = 0
+            }
+          }
+        }
+        if (d[o + 1] < -25) d[o + 12] = 0
+      } else if (d[o + 12] > 1) continue
+      const k = d[o + 12] <= 0 ? 0 : Math.min(1, d[o + 12])
+      _m.compose(_v.set(d[o], d[o + 1], d[o + 2]), _q.setFromEuler(_e.set(d[o + 6], d[o + 7], d[o + 8])), _s.setScalar(size * k))
+      this.mesh.setMatrixAt(i, _m)
+      dirty = true
+    }
+    if (dirty) this.mesh.instanceMatrix.needsUpdate = true
+  }
+}
+
+// ---------------------------------------------------------------- Shader
+const SKY_VERT = /* glsl */ `
+varying vec3 vDir;
+void main() { vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p; }`
+const SKY_FRAG = /* glsl */ `
+uniform vec3 uTop, uHorizon, uLow, uSun, uSunDir;
+varying vec3 vDir;
+void main() {
+  vec3 d = normalize(vDir);
+  vec3 c = mix(uHorizon, uTop, smoothstep(-0.02, 0.32, d.y));
+    float s = max(0.0, dot(d, normalize(vec3(uSunDir.x, 0.12, -abs(uSunDir.z) - 0.6))));
+  c += uSun * (pow(s, 600.0) * 3.0 + pow(s, 12.0) * 0.4);
+  float band = sin(d.y * 60.0 + sin(d.x * 7.0) * 3.0 + sin(d.z * 11.0) * 2.0);
+  c += uSun * smoothstep(0.55, 1.0, band) * 0.07 * smoothstep(0.02, 0.1, d.y) * (1.0 - smoothstep(0.15, 0.35, d.y));
+  // ferne Wolkenbänke und Felstürme über dem Wolkenmeer
+  float az = atan(d.x, -d.z);
+  float bank = -0.07 + 0.035 * sin(az * 5.0 + 1.0) + 0.022 * sin(az * 13.0) + 0.012 * sin(az * 31.0 + 2.0);
+  float peak = -0.1 + 0.19 * pow(max(0.0, sin(az * 3.0 + 0.6)), 22.0) + 0.13 * pow(max(0.0, sin(az * 7.0 + 2.6)), 34.0) + 0.008 * sin(az * 90.0) + 0.014 * sin(az * 41.0);
+  vec3 rockCol = mix(mix(uTop, uHorizon, 0.4), uHorizon, smoothstep(0.07, -0.08, d.y + 0.012 * sin(az * 57.0 + d.y * 90.0)));
+  c = mix(c, rockCol, (1.0 - smoothstep(peak - 0.004, peak + 0.004, d.y)) * 0.85);
+  c = mix(c, mix(uHorizon, uLow, 0.35) * (1.0 + 0.25 * smoothstep(bank - 0.035, bank, d.y)), 1.0 - smoothstep(bank - 0.006, bank + 0.006, d.y));
+  c = mix(c, uLow, smoothstep(0.1, 0.45, -d.y));
+  gl_FragColor = vec4(c, 1.0);
+}`
+const CLOUD_VERT = /* glsl */ `
+varying vec3 vW;
+void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`
+const CLOUD_FRAG = /* glsl */ `
+uniform vec3 uLit, uShade, uBase, uFar;
+uniform float uTime, uSolid, uScale;
+uniform vec2 uCenter;
+varying vec3 vW;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += noise(p) * a; p = p * 2.03 + 17.3; a *= 0.5; } return s; }
+void main() {
+  vec2 p = vW.xz * uScale + vec2(uTime * 0.012, uTime * 0.004);
+  float n = fbm(p + fbm(p * 1.7) * 0.8);
+  float lit = clamp((n - fbm(p + vec2(-0.16, 0.08) + fbm(p * 1.7) * 0.8)) * 3.5 + 0.45, 0.0, 1.0);
+  float cloud = smoothstep(0.42, 0.62, n);
+  vec3 c = mix(uShade, uLit, lit);
+  float far = smoothstep(30.0, 150.0, length(vW.xz - uCenter));
+  if (uSolid > 0.5) gl_FragColor = vec4(mix(mix(uBase, c, cloud * 0.9), uFar, far), 1.0);
+  else gl_FragColor = vec4(mix(c, uFar, far), cloud * 0.55);
+}`
+
+const PETAL_VERT = /* glsl */ `
+attribute vec4 seed;
+uniform float uTime;
+uniform vec3 uCenter;
+varying float vShade;
+void main() {
+  float t = uTime * (0.6 + seed.w * 0.5);
+  vec3 box = vec3(44.0, 9.0, 34.0);
+  vec3 p = seed.xyz * box + vec3(t * 1.1 + sin(t * 1.3 + seed.w * 20.0) * 0.6, -t * 0.55, t * 0.35 + cos(t * 1.7 + seed.x * 30.0) * 0.5);
+  p.xz = mod(p.xz - uCenter.xz + box.xz * 0.5, box.xz) - box.xz * 0.5 + uCenter.xz;
+  p.y = mod(p.y, box.y);
+  float a = t * 2.3 + seed.w * 40.0, b = t * 1.7 + seed.y * 40.0;
+  vec3 v = position;
+  v.yz = mat2(cos(a), sin(a), -sin(a), cos(a)) * v.yz;
+  v.xz = mat2(cos(b), sin(b), -sin(b), cos(b)) * v.xz;
+  vShade = 0.75 + 0.35 * abs(sin(a));
+  gl_Position = projectionMatrix * viewMatrix * vec4(p + v, 1.0);
+}`
+const PETAL_FRAG = /* glsl */ `
+varying float vShade;
+void main() { gl_FragColor = vec4(vec3(0.85, 0.3, 0.46) * vShade, 1.0); }`
+
+const SCORCH_VERT = /* glsl */ `
+attribute vec2 info;
+varying vec2 vUv;
+varying float vA;
+void main() {
+  vUv = vec2((uv.x + info.x) * 0.25, uv.y);
+  vA = info.y;
+  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+}`
+const SCORCH_FRAG = /* glsl */ `
+uniform sampler2D map;
+varying vec2 vUv;
+varying float vA;
+void main() { vec4 c = texture2D(map, vUv); gl_FragColor = vec4(c.rgb * 0.9, c.a * vA); }`
+
+interface PatchOpts { world?: number; sway?: boolean; fade?: boolean; floor?: boolean; glow?: number }
+
+// ---------------------------------------------------------------- Umgebung
+export class Environment {
+  readonly lights: LightPool
+  private theme: Theme = THEMES.abendgarten
+  private quality: Quality
+  private root = new THREE.Group()
+  private sun = new THREE.DirectionalLight()
+  private fill = new THREE.DirectionalLight()
+  private hemi = new THREE.HemisphereLight()
+  private sky: THREE.Mesh | null = null
+  private clouds: THREE.ShaderMaterial[] = []
+  private cloudMeshes: THREE.Mesh[] = []
+  private petalsAir: THREE.Mesh | null = null
+  private detailMeshes: { mesh: THREE.InstancedMesh; full: number }[] = []
+  private debrisStone: Debris | null = null
+  private debrisTile: Debris | null = null
+  private scorchMesh: THREE.InstancedMesh | null = null
+  private scorchInfo = new Float32Array(64 * 2)
+  private scorchNext = 0
+  private w = 0
+  private h = 0
+  private cells = new Uint8Array(0)
+  private cellRefs: Ref[][] = []
+  private armRefs: Ref[][] = []
+  private stumpRefs: Ref[] = []
+  private rubbleRefs: Ref[] = []
+  private floorAo: THREE.DataTexture | null = null
+  private aoDirty = false
+  private rand = rng(1)
+  private push8 = Array.from({ length: PUSHES }, () => new THREE.Vector4(0, 0, 1, 0))
+  private pushNext = 0
+  private u = {
+    uTime: { value: 0 },
+    uPush: { value: [] as THREE.Vector4[] },
+    uFocus: { value: new THREE.Vector3(0, 0, -1) },
+    uAspect: { value: 16 / 9 },
+    uOval: { value: new THREE.Vector2(0.22, 0.29) },
+    /** Fokus am Boden (x, z) und Richtung zur Kamera (x, z) */
+    uFocusW: { value: new THREE.Vector4(0, 0, 0, 1) },
+    uFloorAo: { value: null as THREE.Texture | null },
+    uMapSize: { value: new THREE.Vector2(1, 1) },
+    uAbyss: { value: new THREE.Color() },
+    uDetailTex: { value: null as THREE.Texture | null },
+  }
+  private onGround = (x: number, z: number): boolean => this.cellAt(Math.floor(x / CELL), Math.floor(z / CELL)) !== VOID
+
+  constructor(private scene: THREE.Scene, quality: Quality) {
+    this.quality = quality
+    this.u.uPush.value = this.push8
+    this.scene.add(this.root, this.sun, this.sun.target, this.fill, this.fill.target, this.hemi)
+    this.sun.castShadow = true
+    const c = this.sun.shadow.camera
+    c.left = c.bottom = -SHADOW_HALF; c.right = c.top = SHADOW_HALF; c.near = 1; c.far = 110
+    c.updateProjectionMatrix()
+    this.sun.shadow.bias = -0.0004
+    this.sun.shadow.normalBias = 0.035
+    this.sun.shadow.radius = 3
+    this.lights = new LightPool(scene, LIGHTS[quality])
+    this.applyShadowQuality()
+    this.applyTheme()
+  }
+
+  get grade(): Grade { return this.theme.grade }
+
+  private applyTheme(): void {
+    const t = this.theme
+    this.sun.color.set(t.sun); this.sun.intensity = t.sunIntensity
+    this.fill.color.set(t.fill); this.fill.intensity = t.fillIntensity
+    this.fill.position.set(14, 10, -6)
+    this.hemi.color.set(t.hemiSky); this.hemi.groundColor.set(t.hemiGround); this.hemi.intensity = t.hemiIntensity
+    this.scene.fog = new THREE.Fog(t.fog, t.fogNear, t.fogFar)
+    this.scene.background = new THREE.Color(t.skyLow)
+    this.u.uAbyss.value.set(t.abyss)
+  }
+
+  private applyShadowQuality(): void {
+    const s = SHADOW_SIZE[this.quality]
+    if (this.sun.shadow.mapSize.x === s) return
+    this.sun.shadow.mapSize.set(s, s)
+    this.sun.shadow.map?.dispose()
+    this.sun.shadow.map = null
+  }
+
+  setQuality(q: Quality): void {
+    this.quality = q
+    this.applyShadowQuality()
+    this.lights.resize(LIGHTS[q])
+    this.applyDetail()
+  }
+
+  private applyDetail(): void {
+    const k = DETAIL[this.quality]
+    for (const d of this.detailMeshes) d.mesh.count = Math.floor(d.full * k)
+    if (this.petalsAir) (this.petalsAir.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.floor(200 * k)
+    for (const c of this.cloudMeshes) if (c.userData.wisp) c.visible = this.quality !== 'niedrig'
+  }
+
+  /** Material-Erweiterung: Welt-UV, Wind, Ausblenden vor dem Helden, Abgrund-Dunst, Boden-Schatten. */
+  private patch<T extends THREE.Material>(m: T, o: PatchOpts): T {
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, this.u)
+      let v = s.vertexShader, f = s.fragmentShader
+      v = v.replace('#include <common>', `#include <common>
+varying vec3 vEnvW;
+varying vec4 vEnvClip;
+uniform float uTime;
+uniform vec4 uPush[${PUSHES}];
+${o.sway ? 'attribute float sway;' : ''}`)
+      if (o.world) {
+        v = v.replace('#include <uv_vertex>', `#include <uv_vertex>
+{
+  vec4 q = vec4(position, 1.0); vec3 qn = normal;
+  #ifdef USE_INSTANCING
+  q = instanceMatrix * q; qn = mat3(instanceMatrix) * qn;
+  #endif
+  q = modelMatrix * q; qn = abs(normalize(mat3(modelMatrix) * qn));
+  vec2 wuv = qn.y > 0.6 ? q.xz : (qn.x > qn.z ? q.zy : q.xy);
+  wuv *= ${o.world.toFixed(5)};
+  #ifdef USE_MAP
+  vMapUv = wuv;
+  #endif
+  #ifdef USE_NORMALMAP
+  vNormalMapUv = wuv;
+  #endif
+  #ifdef USE_ROUGHNESSMAP
+  vRoughnessMapUv = wuv;
+  #endif
+}`)
+      }
+      v = v.replace('#include <project_vertex>', `vec4 wPos = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+wPos = instanceMatrix * wPos;
+#endif
+wPos = modelMatrix * wPos;
+${o.sway ? `if (sway > 0.0) {
+  float ph = wPos.x * 0.7 + wPos.z * 0.9;
+  vec2 wind = vec2(sin(uTime * 1.7 + ph) + 0.5 * sin(uTime * 3.9 + ph * 2.3), 0.6 * cos(uTime * 1.3 + ph * 1.2)) * 0.06;
+  for (int i = 0; i < ${PUSHES}; i++) {
+    vec2 d = wPos.xz - uPush[i].xy;
+    float dist = length(d);
+    float k = uPush[i].w * (1.0 - smoothstep(uPush[i].z * 0.4, uPush[i].z, dist));
+    wind += d / max(dist, 0.05) * k * (0.8 + 0.2 * sin(uTime * 19.0 + ph * 3.0));
+  }
+  wPos.xz += wind * sway;
+  wPos.y -= min(length(wind), 0.8) * sway * 0.3;
+}` : ''}
+vEnvW = wPos.xyz;
+vec4 mvPosition = viewMatrix * wPos;
+gl_Position = projectionMatrix * mvPosition;
+vEnvClip = gl_Position;`)
+      f = f.replace('#include <common>', `#include <common>
+varying vec3 vEnvW;
+varying vec4 vEnvClip;
+uniform vec3 uFocus, uAbyss;
+uniform float uAspect;
+uniform vec2 uOval;
+uniform vec4 uFocusW;
+${o.floor ? 'uniform sampler2D uFloorAo, uDetailTex;\nuniform vec2 uMapSize;' : ''}`)
+      if (o.fade) {
+        f = f.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+// alles, was zur Kamera hin vor dem Helden steht
+if (uFocus.z > 0.0 && vEnvW.y > 0.45 && dot(vEnvW.xz - uFocusW.xy, uFocusW.zw) > 0.55) {
+  vec2 n = vEnvClip.xy / vEnvClip.w - uFocus.xy;
+  n.x *= uAspect;
+  float e = length(n / uOval);
+  float hide = (1.0 - smoothstep(0.65, 1.0, e)) * 0.86;
+  if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < hide) discard;
+}`)
+      }
+      if (o.floor) {
+        f = f.replace('#include <color_fragment>', `#include <color_fragment>
+{
+  // großflächige Variation gegen Wiederholung
+  float macro = clamp((texture2D(uDetailTex, vEnvW.xz / 47.0).g - 0.6) * 2.5, -0.5, 0.5);
+  float macro2 = clamp(texture2D(uDetailTex, vEnvW.xz / 19.0 + 0.37).g - 0.6, -0.3, 0.3);
+  diffuseColor.rgb *= 1.0 + macro * 0.3 + macro2 * 0.25;
+  diffuseColor.rgb *= mix(vec3(0.95, 0.98, 1.06), vec3(1.07, 0.99, 0.91), smoothstep(-0.25, 0.25, macro));
+  // Intarsie in der Raummitte
+  vec2 c = vEnvW.xz - uMapSize * 0.5;
+  float r = length(c), a = atan(c.y, c.x);
+  float ring = max(1.0 - smoothstep(0.1, 0.16, abs(r - 6.2)), 1.0 - smoothstep(0.06, 0.1, abs(r - 5.6)));
+  ring = max(ring, (1.0 - smoothstep(0.08, 0.13, abs(r - 2.4))));
+  float star = 1.0 - smoothstep(0.0, 0.05, r - 2.4 - 3.0 * pow(abs(cos(a * 4.0)), 14.0));
+  float dash = step(5.6, r) * step(r, 6.2) * step(0.72, fract(a * 24.0 / 6.2832));
+  float wear = smoothstep(0.42, 0.62, texture2D(uDetailTex, vEnvW.xz / 9.0).g);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.6, 0.45, 0.46), max(star * step(2.4, r) * 0.7, dash * 0.8) * wear);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.45, 1.12, 0.78), ring * wear);
+  // Kontaktschatten an Mauern und Dingen
+  float ao = texture2D(uFloorAo, vEnvW.xz / uMapSize).r;
+  diffuseColor.rgb *= mix(vec3(0.34, 0.3, 0.46), vec3(1.0), ao);
+}`)
+      }
+      if (o.glow) f = f.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance += diffuseColor.rgb * ${o.glow.toFixed(3)};`)
+      // Tiefe unter dem Turm versinkt im Dunst
+      f = f.replace('#include <opaque_fragment>', `#include <opaque_fragment>
+gl_FragColor.rgb = mix(gl_FragColor.rgb, uAbyss, smoothstep(0.5, 13.0, -vEnvW.y) * 0.92);`)
+      s.vertexShader = v; s.fragmentShader = f
+    }
+    m.customProgramCacheKey = () => `env${o.world ?? 0}|${+!!o.sway}${+!!o.fade}${+!!o.floor}|${o.glow ?? 0}`
+    return m
+  }
+
+  private surface(kind: MaterialKind, o: PatchOpts, params: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+    return this.patch(createMaterial(kind, params), { world: 1 / TILE_METERS[kind], ...o })
+  }
+  private plain(o: PatchOpts, params: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+    return this.patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, ...params }), o)
+  }
+
+  private cellAt(cx: number, cz: number): number {
+    return cx < 0 || cz < 0 || cx >= this.w || cz >= this.h ? VOID : this.cells[cz * this.w + cx]
+  }
+
+  build(grid: Grid, theme: ThemeId, seed: number): void {
+    this.clear()
+    this.theme = THEMES[theme]
+    this.applyTheme()
+    const w = this.w = grid.w, h = this.h = grid.h
+    this.cells = Uint8Array.from(grid.cells)
+    const r = this.rand = rng(seed * 2654435761 + 7)
+    this.cellRefs = Array.from({ length: w * h }, () => [])
+    this.armRefs = Array.from({ length: w * h * 4 }, () => [])
+    this.stumpRefs = []; this.rubbleRefs = []
+    this.u.uMapSize.value.set(w * CELL, h * CELL)
+    this.u.uDetailTex.value = textureSet('stein').map
+
+    // ---- Materialien
+    const stone = this.surface('stein', { fade: true })
+    const edge = this.surface('stein', {})
+    const stoneLow = this.surface('stein', {})
+    const wood = this.surface('holz', { fade: true })
+    const woodLow = this.surface('holz', {})
+    const roofUv = this.patch(createMaterial('ziegel', { side: THREE.DoubleSide }), { fade: true })
+    const metal = this.surface('bronze', { fade: true }, { roughness: 0.75, emissive: 0x2a1606 })
+    const paper = this.plain({ fade: true, glow: 2.3 }, { color: 0xffa050 })
+    const window_ = this.plain({ fade: true, glow: 0.95 }, { color: 0xff9448 })
+    const leaves = this.plain({ fade: true, sway: true }, { side: THREE.DoubleSide, roughness: 0.9 })
+    const blossoms = this.plain({ fade: true, sway: true, glow: 0.16 }, { side: THREE.DoubleSide, roughness: 0.85 })
+    const grass = this.plain({ sway: true, glow: 0.05 }, { side: THREE.DoubleSide, roughness: 0.95 })
+    const cloth = this.plain({ fade: true, sway: true, glow: 0.04 }, { side: THREE.DoubleSide, roughness: 0.95 })
+    const earth = this.surface('moos', { fade: true })
+
+    // ---- Instanz-Sammlungen
+    const batches: Batch[] = []
+    const B = (geo: THREE.BufferGeometry, m: THREE.Material, cast = true, receive = true) => { const b = new Batch(geo, m, cast, receive); batches.push(b); return b }
+    const geoR = rng(seed + 1234)
+    const arms = [B(armStone('glatt', geoR), stone), B(armStone('fenster', geoR), stone), B(armStone('bruch', geoR), stone)]
+    const armW = B(armWood(), wood), armR = B(armRoof(), roofUv)
+    const lat = lattice()
+    const latW = B(lat.wood, wood), latG = B(lat.glow, window_, false, false)
+    const pStone = B(postStone(geoR), stone), pWood = B(postWood(), wood), pRoof = B(postRoof(), roofUv)
+    const vine = B(vines(geoR), leaves, false), flag = B(banner(), cloth)
+    const colS = B(pillarStone(), stone), colW = B(pillarWood(), wood), colT = B(pillarTrim(), metal), colR = B(pillarRoof(), roofUv), colL = B(pillarLamp(), paper, false, false)
+    const lg = lanternStone(geoR)
+    const lanS = B(lg.stone, stone), lanG = B(lg.glow, paper, false, false)
+    const plant = B(planter(geoR), stone), dirt = B(soil(), earth, false)
+    const tree = cherryTree(geoR)
+    const trunk = B(tree.wood, wood)
+    const clump = B(blossomClump(geoR), blossoms)
+    const vs = vaseSet(geoR)
+    const vaseS = B(vs.stone, stone), vaseM = B(vs.metal, metal), vaseW = B(vs.wood, wood)
+    const eS = B(edgeStone(geoR), edge, false), eW = B(edgeWood(), woodLow, false), curbB = B(curb(geoR), stoneLow)
+    const stumps = B(stump(geoR), stone), rubbles = B(rubble(geoR), stoneLow)
+
+    const glows: THREE.Matrix4[] = [], glowSize: number[] = []
+    const glowOwner: number[] = []
+    const addGlow = (cell: number, x: number, z: number, size: number) => { glows.push(mat(x, 0.02, z, 0, size, 1, size)); glowSize.push(size); glowOwner.push(cell) }
+    const treeSpots: [number, number][] = []
+    const tone = () => _c.setHSL(0.07 + r() * 0.05, 0.12, 0.88 + r() * 0.12).getHex()
+
+    const connects = (t: number) => t === WALL || t === PILLAR
+    let decoCount = 0
+
+    for (let cz = 0; cz < h; cz++) for (let cx = 0; cx < w; cx++) {
+      const i = cz * w + cx, t = this.cells[i]
+      const x = (cx + 0.5) * CELL, z = (cz + 0.5) * CELL
+      const refs = this.cellRefs[i]
+      const at = (b: Batch, m: THREE.Matrix4, color?: number) => refs.push(b.add(m, color))
+
+      if (t !== VOID) {
+        for (let d = 0; d < 4; d++) {
+          if (this.cellAt(cx + DX[d], cz + DZ[d]) !== VOID) continue
+          const m = mat(x, 0, z, (-d * Math.PI) / 2)
+          eS.add(m); eW.add(m)
+          if (t === FLOOR) curbB.add(m)
+          // Außenecke schließen
+          const e = (d + 1) & 3
+          if (this.cellAt(cx + DX[e], cz + DZ[e]) === VOID) {
+            const kx = x + (DX[d] + DX[e]) * 1.0, kz = z + (DZ[d] + DZ[e]) * 1.0
+            eS.add(mat(kx - DX[d] * 0.75, -0.06, kz - DZ[d] * 0.75, (-d * Math.PI) / 2, 1, 1, 0.3))
+          }
+        }
+      }
+
+      if (t === WALL) {
+        const mask = [0, 1, 2, 3].map((d) => connects(this.cellAt(cx + DX[d], cz + DZ[d])))
+        const n = mask.filter(Boolean).length
+        const straight = n === 2 && mask[0] === mask[2]
+        const hasPost = !straight || (mask[0] ? cx : cz) % 4 === 0
+        const pick = r()
+        const variant = straight && !hasPost ? (pick < 0.17 ? 1 : pick < 0.27 ? 2 : 0) : 0
+        const col = tone()
+        for (let d = 0; d < 4; d++) {
+          if (!mask[d]) continue
+          const list = this.armRefs[i * 4 + d]
+          const ry = (-d * Math.PI) / 2
+          const m = mat(x, 0, z, ry)
+          list.push(arms[variant].add(m, col), armW.add(m), armR.add(m, _c.setScalar(0.92 + r() * 0.08).getHex()))
+          if (variant === 1) list.push(latW.add(m), latG.add(m))
+          // Ranken nur an Armen längs der x-Achse, zur Kamera (+z)
+          if (d % 2 === 0 && variant !== 1 && r() < 0.2) list.push(vine.add(mat(x + (d === 0 ? 0 : -1), 0, z)))
+          refs.push(...list)
+        }
+        if (hasPost) {
+          at(pStone, mat(x, 0, z), col); at(pWood, mat(x, 0, z)); at(pRoof, mat(x, 0, z))
+          if (this.cellAt(cx, cz + 1) === FLOOR && mask[0] && r() < 0.5) at(flag, mat(x, 0, z))
+          else if (this.cellAt(cx, cz + 1) === FLOOR && r() < 0.35) at(vine, mat(x - 0.5, 0, z + 0.04))
+        }
+      } else if (t === PILLAR) {
+        const m = mat(x, 0, z)
+        at(colS, m, tone()); at(colW, m); at(colT, m); at(colR, m); at(colL, m)
+        addGlow(i, x, z + 1.1, 4.6)
+      } else if (t === DECO) {
+        const kind = [1, 0, 2, 1, 0, 1, 2][(decoCount++ + seed) % 7]
+        if (kind === 0) {
+          const m = mat(x, 0, z, ((r() * 4) | 0) * (Math.PI / 2))
+          at(lanS, m, tone()); at(lanG, m)
+          addGlow(i, x, z, 5.4)
+        } else if (kind === 1) {
+          const m = mat(x, 0, z, r() * 6.3, 0.95 + r() * 0.15)
+          at(plant, mat(x, 0, z, r())); at(dirt, mat(x, 0, z)); at(trunk, m)
+          for (const tip of tree.tips) {
+            const p = tip.clone().applyMatrix4(m)
+            at(clump, mat(p.x, p.y, p.z, r() * 6.3, 0.85 + r() * 0.5), _c.setHSL(0.94 + r() * 0.04, 0.5, 0.9 + r() * 0.1).getHex())
+          }
+          treeSpots.push([x, z])
+        } else {
+          const m = mat(x, 0, z, r() * 6.3)
+          at(vaseS, m, tone()); at(vaseM, m); at(vaseW, m)
+          for (const tip of vs.tips) {
+            const p = tip.clone().applyMatrix4(m)
+            at(clump, mat(p.x, p.y, p.z, r() * 6.3, 0.45 + r() * 0.15))
+          }
+        }
+      }
+
+      // Stümpfe und Schutt vorbereiten (unsichtbar, bis eine Mauer fällt)
+      if (t === WALL || t === PILLAR || t === DECO) {
+        this.rubbleRefs[i] = rubbles.add(mat(x, 0, z, r() * 6.3, t === DECO ? 0.6 : 1), tone(), false)
+        if (t === WALL) for (let d = 0; d < 4; d++) {
+          if (connects(this.cellAt(cx + DX[d], cz + DZ[d]))) this.stumpRefs[i * 4 + d] = stumps.add(mat(x, 0, z, (-d * Math.PI) / 2), tone(), false)
+        }
+      }
+    }
+
+    for (const b of batches) b.create(this.root)
+
+    this.buildFloor()
+    this.buildFoliage(r, treeSpots, grass)
+    this.buildGlows(glows, glowOwner)
+    this.buildScorch()
+    this.buildSky()
+
+    const chunk = new Builder().add(rock(rng(5), 1), 0xffffff).done()
+    const shard = new Builder().add(chamferBox(2.2, 0.35, 1.3, 0.08), 0xffffff).done()
+    const rubbleMat = this.surface('stein', {})
+    const n = DEBRIS[this.quality]
+    this.debrisStone = new Debris(chunk, rubbleMat, n)
+    this.debrisTile = new Debris(shard, this.patch(createMaterial('ziegel'), {}), Math.ceil(n * 0.4))
+    this.root.add(this.debrisStone.mesh, this.debrisTile.mesh)
+    this.applyDetail()
+  }
+
+  private buildFloor(): void {
+    const w = this.w, h = this.h
+    const pos: number[] = [], uv: number[] = [], nor: number[] = []
+    const k = 1 / TILE_METERS.pflaster
+    for (let cz = 0; cz < h; cz++) for (let cx = 0; cx < w; cx++) {
+      if (this.cells[cz * w + cx] === VOID) continue
+      const x0 = cx * CELL, x1 = x0 + CELL, z0 = cz * CELL, z1 = z0 + CELL
+      for (const [x, z] of [[x0, z0], [x0, z1], [x1, z1], [x0, z0], [x1, z1], [x1, z0]]) {
+        pos.push(x, 0, z); nor.push(0, 1, 0); uv.push(x * k, -z * k)
+      }
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+    const S = 8
+    this.floorAo = new THREE.DataTexture(new Uint8Array(w * S * h * S * 4), w * S, h * S)
+    this.floorAo.magFilter = this.floorAo.minFilter = THREE.LinearFilter
+    this.u.uFloorAo.value = this.floorAo
+    this.paintAo(0, 0, w - 1, h - 1)
+    const m = this.patch(createMaterial('pflaster', { vertexColors: false, color: 0xd8d4c6, normalScale: new THREE.Vector2(0.75, 0.75) }), { floor: true })
+    const floor = new THREE.Mesh(g, m)
+    floor.receiveShadow = true
+    this.root.add(floor)
+  }
+
+  /** Kontaktschatten für die Zellen im Rechteck neu berechnen */
+  private paintAo(ax: number, az: number, bx: number, bz: number): void {
+    if (!this.floorAo) return
+    const S = 8, W = this.w * S, data = this.floorAo.image.data as Uint8Array
+    const step = CELL / S
+    for (let tz = Math.max(0, az * S); tz < Math.min(this.h * S, (bz + 1) * S); tz++) {
+      for (let tx = Math.max(0, ax * S); tx < Math.min(W, (bx + 1) * S); tx++) {
+        const x = (tx + 0.5) * step, z = (tz + 0.5) * step
+        const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL)
+        let ao = 1
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = cx + dx, nz = cz + dz, t = this.cellAt(nx, nz)
+          if (t !== WALL && t !== PILLAR && t !== DECO) continue
+          // sichtbare Grundfläche ist schmaler als die Zelle
+          const half = t === WALL ? 0.86 : t === PILLAR ? 0.8 : 0.55
+          let ex = half, ez = half
+          let mx = (nx + 0.5) * CELL, mz = (nz + 0.5) * CELL
+          if (t === WALL) {
+            if (this.cellAt(nx - 1, nz) === WALL) { ex += 0.1; mx -= 0.1 }
+            if (this.cellAt(nx + 1, nz) === WALL) { ex += 0.1; mx += 0.1 }
+            if (this.cellAt(nx, nz - 1) === WALL) { ez += 0.1; mz -= 0.1 }
+            if (this.cellAt(nx, nz + 1) === WALL) { ez += 0.1; mz += 0.1 }
+          }
+          const d = Math.hypot(Math.max(0, Math.abs(x - mx) - ex), Math.max(0, Math.abs(z - mz) - ez))
+          const k = Math.min(1, d / 0.9)
+          ao *= 0.25 + 0.75 * Math.sqrt(k)
+        }
+        const o = (tz * W + tx) * 4
+        data[o] = data[o + 1] = data[o + 2] = ao * 255; data[o + 3] = 255
+      }
+    }
+    this.floorAo.needsUpdate = true
+  }
+
+  private buildFoliage(r: () => number, trees: [number, number][], grass: THREE.Material): void {
+    const w = this.w, h = this.h
+    const floor: number[] = [], edges: [number, number, number, number][] = []
+    for (let cz = 0; cz < h; cz++) for (let cx = 0; cx < w; cx++) {
+      if (this.cells[cz * w + cx] !== FLOOR) continue
+      floor.push(cz * w + cx)
+      for (let d = 0; d < 4; d++) if (this.cellAt(cx + DX[d], cz + DZ[d]) !== FLOOR) edges.push([cx, cz, d, this.cellAt(cx + DX[d], cz + DZ[d])])
+    }
+    if (!floor.length) return
+    const tufts: THREE.Matrix4[] = []
+    for (const [cx, cz, d, t] of edges) {
+      if (r() > 0.75) continue
+      // Büschel am Fuß der Mauer bzw. an der Kante, in kleinen Gruppen
+      const off = t === VOID ? 0.86 : t === WALL ? 1.0 : 0.95
+      const base = (r() - 0.5) * 1.6, count = 2 + ((r() * 5) | 0)
+      for (let k = 0; k < count; k++) {
+        const along = base + (r() - 0.5) * 0.8, out = off - r() * 0.22
+        tufts.push(mat((cx + 0.5) * CELL + DX[d] * out - DZ[d] * along, 0, (cz + 0.5) * CELL + DZ[d] * out + DX[d] * along, r() * 6.3, 0.7 + r() * 0.7))
+      }
+    }
+    for (let i = 0; i < floor.length * 0.22; i++) {
+      const c = floor[(r() * floor.length) | 0], x = ((c % w) + r()) * CELL, z = (Math.floor(c / w) + r()) * CELL
+      for (let k = 0; k < 3; k++) tufts.push(mat(x + (r() - 0.5) * 0.5, 0, z + (r() - 0.5) * 0.12, r() * 6.3, 0.35 + r() * 0.35))
+    }
+    const petal = faces([[[0, 0, -0.075], [0.055, 0.012, 0], [0.022, 0, 0.065], [-0.022, 0, 0.065], [-0.055, 0.012, 0]]], false)
+    const pg = new Builder().add(petal, 0xffffff).done()
+    const pn = pg.getAttribute('normal')
+    for (let i = 0; i < pn.count; i++) pn.setXYZ(i, 0, 1, 0)
+    const petals: THREE.Matrix4[] = []
+    const onFloor = (x: number, z: number) => this.cellAt(Math.floor(x / CELL), Math.floor(z / CELL)) === FLOOR
+    const drop = (x: number, z: number) => { if (onFloor(x, z)) petals.push(mat(x, 0.012 + r() * 0.012, z, r() * 6.3, 0.7 + r() * 0.6)) }
+    for (const [tx, tz] of trees) for (let i = 0; i < 170; i++) {
+      const a = r() * 6.3, d = 0.7 + r() * r() * 3.6
+      drop(tx + Math.cos(a) * d + d * 0.3, tz + Math.sin(a) * d)
+    }
+    // Verwehungen
+    for (let i = 0; i < floor.length * 0.25; i++) {
+      const c = floor[(r() * floor.length) | 0], x = ((c % w) + r()) * CELL, z = (Math.floor(c / w) + r()) * CELL
+      for (let k = 0; k < 5; k++) drop(x + (r() - 0.5) * 1.2, z + (r() - 0.5) * 0.5)
+    }
+    // zufällige Reihenfolge: weniger Details = gleichmäßig ausgedünnt
+    const scatter = (list: THREE.Matrix4[], geo: THREE.BufferGeometry, material: THREE.Material, color: () => number) => {
+      if (!list.length) { geo.dispose(); return }
+      for (let i = list.length - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [list[i], list[j]] = [list[j], list[i]] }
+      const m = new THREE.InstancedMesh(geo, material, list.length)
+      list.forEach((mx, i) => { m.setMatrixAt(i, mx); m.setColorAt(i, _c.set(color())) })
+      m.receiveShadow = true; m.frustumCulled = false
+      this.detailMeshes.push({ mesh: m, full: list.length })
+      this.root.add(m)
+    }
+    scatter(tufts, grassTuft(r), grass, () => _c.setHSL(0.12 + r() * 0.12, 0.2, 0.75 + r() * 0.25).getHex())
+    scatter(petals, pg, this.plain({ sway: false, glow: 0.12 }, { side: THREE.DoubleSide }), () => [0xf7a8c2, 0xffc8d8, 0xe88aac, 0xffdde6][(r() * 4) | 0])
+
+    const air = new THREE.InstancedBufferGeometry()
+    const base = faces([[[0, 0, -0.075], [0.048, 0.01, 0], [0, 0, 0.06], [-0.048, 0.01, 0]]], false)
+    air.setAttribute('position', base.getAttribute('position'))
+    const seed = new Float32Array(200 * 4)
+    for (let i = 0; i < seed.length; i++) seed[i] = r()
+    air.setAttribute('seed', new THREE.InstancedBufferAttribute(seed, 4))
+    air.instanceCount = 200
+    this.petalsAir = new THREE.Mesh(air, new THREE.ShaderMaterial({
+      vertexShader: PETAL_VERT, fragmentShader: PETAL_FRAG, side: THREE.DoubleSide,
+      uniforms: { uTime: this.u.uTime, uCenter: { value: new THREE.Vector3(this.w, 0, this.h) } },
+    }))
+    this.petalsAir.frustumCulled = false
+    this.root.add(this.petalsAir)
+  }
+
+  /** warme Lichtpfützen unter Laternen (billiger Ersatz für echte Lichter) */
+  private buildGlows(glows: THREE.Matrix4[], owner: number[]): void {
+    if (!glows.length) return
+    const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
+    const m = new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xff8a3a, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })
+    m.userData.ownsMap = true
+    const batch = new Batch(g, m, false, false)
+    glows.forEach((mx, i) => this.cellRefs[owner[i]].push(batch.add(mx)))
+    batch.create(this.root)
+    batch.mesh.renderOrder = 1
+  }
+
+  private buildScorch(): void {
+    const g = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)
+    this.scorchInfo.fill(0)
+    g.setAttribute('info', new THREE.InstancedBufferAttribute(this.scorchInfo, 2))
+    const m = new THREE.ShaderMaterial({
+      vertexShader: SCORCH_VERT, fragmentShader: SCORCH_FRAG, uniforms: { map: { value: scorchTexture() } },
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+    })
+    this.scorchMesh = new THREE.InstancedMesh(g, m, 64)
+    for (let i = 0; i < 64; i++) this.scorchMesh.setMatrixAt(i, ZERO)
+    this.scorchMesh.frustumCulled = false
+    this.scorchNext = 0
+    this.root.add(this.scorchMesh)
+  }
+
+  private buildSky(): void {
+    const t = this.theme
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 16), new THREE.ShaderMaterial({
+      vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false,
+      uniforms: {
+        uTop: { value: new THREE.Color(t.skyTop) }, uHorizon: { value: new THREE.Color(t.skyHorizon) }, uLow: { value: new THREE.Color(t.skyLow) },
+        uSun: { value: new THREE.Color(t.sun) }, uSunDir: { value: new THREE.Vector3(...t.sunDir) },
+      },
+    }))
+    this.sky.renderOrder = -10
+    this.sky.frustumCulled = false
+    this.root.add(this.sky)
+    const layer = (y: number, solid: boolean, scale: number) => {
+      const m = new THREE.ShaderMaterial({
+        vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG, transparent: !solid, depthWrite: solid,
+        uniforms: {
+          uTime: this.u.uTime, uSolid: { value: solid ? 1 : 0 }, uScale: { value: scale }, uCenter: { value: new THREE.Vector2() },
+          uLit: { value: new THREE.Color(t.cloudLit) }, uShade: { value: new THREE.Color(t.cloudShade) },
+          uBase: { value: new THREE.Color(t.abyss) }, uFar: { value: new THREE.Color(t.skyLow) },
+        },
+      })
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(300, 300).rotateX(-Math.PI / 2), m)
+      mesh.position.y = y
+      mesh.userData.wisp = !solid
+      mesh.frustumCulled = false
+      this.clouds.push(m); this.cloudMeshes.push(mesh)
+      this.root.add(mesh)
+    }
+    layer(-30, true, 0.035)
+    layer(-13, false, 0.06)
+  }
+
+  update(dt: number, time: number, focusX: number, focusZ: number, camera: THREE.Camera): void {
+    this.u.uTime.value = time
+    for (const p of this.push8) p.w = p.w < 0.004 ? 0 : p.w * Math.exp(-dt * 3.5)
+
+    // Fokus im Bild (für das Ausblenden der Mauern davor)
+    camera.updateMatrixWorld()
+    _v.set(focusX, 1.2, focusZ).applyMatrix4(camera.matrixWorldInverse)
+    const depth = -_v.z
+    _v.applyMatrix4((camera as THREE.PerspectiveCamera).projectionMatrix)
+    this.u.uFocus.value.set(_v.x, _v.y, depth)
+    this.u.uAspect.value = (camera as THREE.PerspectiveCamera).aspect ?? 16 / 9
+    // Oval etwa 2 x 2,6 m um den Helden, unabhängig vom Abstand
+    const perM = (camera as THREE.PerspectiveCamera).projectionMatrix.elements[5] / Math.max(1, depth)
+    this.u.uOval.value.set(perM * 2.3, perM * 2.8)
+    const vx = camera.position.x - focusX, vz = camera.position.z - focusZ, vl = Math.hypot(vx, vz) || 1
+    this.u.uFocusW.value.set(focusX, focusZ, vx / vl, vz / vl)
+
+    // Schattenausschnitt folgt dem Fokus, auf ganze Texel gerastet
+    const [sx, sy, sz] = this.theme.sunDir
+    _v.set(sx, sy, sz).normalize()
+    _m.lookAt(_v, _s.set(0, 0, 0), THREE.Object3D.DEFAULT_UP)
+    const texel = (SHADOW_HALF * 2) / this.sun.shadow.mapSize.x
+    const e = _m.elements
+    const a = focusX * e[0] + focusZ * e[2], b = focusX * e[4] + focusZ * e[6]
+    const da = Math.round(a / texel) * texel - a, db = Math.round(b / texel) * texel - b
+    const tx = focusX + e[0] * da + e[4] * db, ty = e[1] * da + e[5] * db, tz = focusZ + e[2] * da + e[6] * db
+    this.sun.target.position.set(tx, ty, tz)
+    this.sun.position.set(tx + _v.x * 50, ty + _v.y * 50, tz + _v.z * 50)
+    this.fill.position.set(focusX + 14, 10, focusZ - 6)
+    this.fill.target.position.set(focusX, 0, focusZ)
+
+    this.sky?.position.copy(camera.position)
+    for (const c of this.cloudMeshes) { c.position.x = focusX; c.position.z = focusZ }
+    for (const c of this.clouds) (c.uniforms.uCenter.value as THREE.Vector2).set(focusX, focusZ)
+    if (this.petalsAir) ((this.petalsAir.material as THREE.ShaderMaterial).uniforms.uCenter.value as THREE.Vector3).set(focusX, 0, focusZ - 3)
+
+    this.debrisStone?.update(dt, this.onGround)
+    this.debrisTile?.update(dt, this.onGround)
+    this.lights.update(dt)
+    if (this.aoDirty) { this.aoDirty = false; this.paintDirty() }
+  }
+
+  private dirty = [1e9, 1e9, -1, -1]
+  private paintDirty(): void {
+    const d = this.dirty
+    this.paintAo(d[0], d[1], d[2], d[3])
+    d[0] = d[1] = 1e9; d[2] = d[3] = -1
+  }
+
+  /** Zelle dauerhaft zerstören: Instanzen ausblenden, Stümpfe und Schutt zeigen, Brocken werfen. */
+  breakWall(cx: number, cz: number, dx: number, dz: number, element: Element): void {
+    const t = this.cellAt(cx, cz)
+    if (t !== WALL && t !== PILLAR && t !== DECO) return
+    const i = cz * this.w + cx
+    this.cells[i] = FLOOR
+    for (const ref of this.cellRefs[i]) ref.batch.show(ref.index, false)
+    for (let d = 0; d < 4; d++) {
+      const nx = cx + DX[d], nz = cz + DZ[d]
+      if (this.cellAt(nx, nz) !== WALL) continue
+      const j = nz * this.w + nx, back = (d + 2) & 3
+      for (const ref of this.armRefs[j * 4 + back]) ref.batch.show(ref.index, false)
+      const s = this.stumpRefs[j * 4 + back]
+      if (s) { s.batch.show(s.index, true); this.cellRefs[j].push(s) }
+    }
+    const rub = this.rubbleRefs[i]
+    if (rub) rub.batch.show(rub.index, true)
+
+    const d = this.dirty
+    d[0] = Math.min(d[0], cx - 1); d[1] = Math.min(d[1], cz - 1); d[2] = Math.max(d[2], cx + 1); d[3] = Math.max(d[3], cz + 1)
+    this.aoDirty = true
+
+    const len = Math.hypot(dx, dz) || 1
+    dx /= len; dz /= len
+    const r = this.rand
+    const x = (cx + 0.5) * CELL, z = (cz + 0.5) * CELL
+    const hot = element === 'feuer' ? 0xd89078 : element === 'frost' ? 0xc8e4ff : element === 'raum' ? 0xbaa0e0 : 0xffffff
+    const stoneCols = [STONE, STONE_DARK, STONE_LIGHT, hot]
+    const n = t === DECO ? 6 : 10
+    for (let k = 0; k < n; k++) {
+      const sp = 3 + r() * 7
+      this.debrisStone?.spawn(
+        x + (r() - 0.5) * 1.4, 0.3 + r() * 2, z + (r() - 0.5) * 1.4,
+        dx * sp + (r() - 0.5) * 4, 2 + r() * 6, dz * sp + (r() - 0.5) * 4,
+        0.1 + r() * r() * 0.28, 14 + r() * 10, stoneCols[(r() * 4) | 0])
+    }
+    if (t !== DECO) for (let k = 0; k < 4; k++) {
+      const sp = 2 + r() * 6
+      this.debrisTile?.spawn(x + (r() - 0.5) * 1.4, 2.4, z + (r() - 0.5) * 1.4, dx * sp + (r() - 0.5) * 5, 3 + r() * 5, dz * sp + (r() - 0.5) * 5, 0.12 + r() * 0.08, 12 + r() * 8, TILE)
+    }
+  }
+
+  /** drückt Gras, Blüten, Ranken und Stoff radial weg (klingt ab) */
+  push(x: number, z: number, r: number, strength: number): void {
+    const p = this.push8[this.pushNext]
+    this.pushNext = (this.pushNext + 1) % PUSHES
+    p.set(x, z, Math.max(0.5, r), Math.min(1.6, strength) * 0.6)
+  }
+
+  /** dauerhafte Spur am Boden (64 Stück, älteste wird ersetzt) */
+  scorch(x: number, z: number, r: number, element: Element): void {
+    const m = this.scorchMesh
+    if (!m || this.cellAt(Math.floor(x / CELL), Math.floor(z / CELL)) === VOID) return
+    const i = this.scorchNext
+    this.scorchNext = (i + 1) % 64
+    m.setMatrixAt(i, mat(x, 0.015 + i * 0.0001, z, this.rand() * 6.3, r, 1, r))
+    this.scorchInfo[i * 2] = element === 'feuer' ? 0 : element === 'frost' ? 1 : element === 'raum' ? 3 : 2
+    this.scorchInfo[i * 2 + 1] = 0.92
+    m.instanceMatrix.needsUpdate = true
+    m.geometry.getAttribute('info').needsUpdate = true
+  }
+
+  private clear(): void {
+    const seen = new Set<{ dispose(): void }>()
+    this.root.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh) return
+      seen.add(m.geometry)
+      for (const x of Array.isArray(m.material) ? m.material : [m.material]) {
+        seen.add(x)
+        const sm = x as THREE.ShaderMaterial & THREE.MeshBasicMaterial
+        if (sm.userData.ownsMap && sm.map) seen.add(sm.map)
+        if (sm.uniforms?.map) seen.add(sm.uniforms.map.value as THREE.Texture)
+      }
+      if ((o as THREE.InstancedMesh).isInstancedMesh) seen.add(o as THREE.InstancedMesh)
+    })
+    for (const d of seen) d.dispose()
+    this.floorAo?.dispose()
+    this.floorAo = null
+    this.root.clear()
+    this.clouds = []; this.cloudMeshes = []; this.detailMeshes = []
+    this.sky = null; this.petalsAir = null; this.scorchMesh = null
+    this.debrisStone = this.debrisTile = null
+    for (const p of this.push8) p.w = 0
+    this.aoDirty = false
+    this.dirty = [1e9, 1e9, -1, -1]
+  }
+
+  dispose(): void {
+    this.clear()
+    this.lights.resize(0)
+    this.sun.shadow.map?.dispose()
+    this.scene.remove(this.root, this.sun, this.sun.target, this.fill, this.fill.target, this.hemi)
+    this.scene.fog = null
+    this.scene.background = null
+  }
+}
